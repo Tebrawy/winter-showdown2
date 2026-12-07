@@ -139,6 +139,10 @@
       max-width: 780px;
       margin: 0 auto;
       padding: 18px 16px 64px;
+      transition: max-width 0.2s ease;
+    }
+    .container.wide-mode {
+      max-width: 1120px;
     }
 
     /* Festive top ribbon */
@@ -200,6 +204,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     /* Views (Only ONE active screen at a time) */
@@ -308,6 +313,7 @@
     }
 
     .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .btn-primary {
       background: var(--btn-primary-bg);
@@ -337,6 +343,13 @@
     }
     .btn-red:hover { background: #a82020; }
 
+    .btn-gold {
+      background: var(--xmas-gold);
+      color: #0f172a;
+      box-shadow: 0 6px 16px rgba(217, 155, 38, 0.25);
+    }
+    .btn-gold:hover { filter: brightness(0.95); }
+
     .btn-ghost {
       background: transparent;
       color: var(--text-secondary);
@@ -348,6 +361,12 @@
       padding: 8px 12px;
       font-size: 0.82rem;
       border-radius: 9px;
+    }
+
+    .btn-xs {
+      padding: 5px 9px;
+      font-size: 0.75rem;
+      border-radius: 7px;
     }
 
     .btn-lg {
@@ -362,6 +381,7 @@
       justify-content: space-between;
       gap: 10px;
       margin-bottom: 14px;
+      flex-wrap: wrap;
     }
 
     .section-title {
@@ -444,12 +464,12 @@
     }
     .form-control {
       width: 100%;
-      padding: 12px 14px;
+      padding: 11px 13px;
       border-radius: var(--radius-md);
       border: 1.5px solid var(--border-input);
       background: var(--bg-card);
       font-family: inherit;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       color: var(--text-main);
       transition: border-color 0.15s ease, background 0.22s ease;
     }
@@ -463,6 +483,32 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
+    }
+
+    .roster-member-card {
+      background: var(--bg-page);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .roster-member-title {
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ieee-blue);
+      margin-bottom: 10px;
+    }
+
+    .info-callout {
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      background: var(--ieee-blue-light);
+      border: 1px solid var(--ieee-blue-border);
+      color: var(--ieee-blue-dark);
+      font-size: 0.84rem;
+      margin-bottom: 14px;
     }
 
     /* Digital Squad Ticket */
@@ -548,6 +594,50 @@
       margin-bottom: 6px;
     }
 
+    /* Giant Zone 1 Buzzer Button on Squad Ticket & Buzzer Pad */
+    .z1-buzzer-panel {
+      background: var(--bg-page);
+      border: 2px solid var(--xmas-red);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .big-buzzer-btn {
+      width: 100%;
+      min-height: 112px;
+      border-radius: var(--radius-lg);
+      border: 3px solid #fff;
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      color: #fff;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      box-shadow: 0 12px 28px rgba(201, 42, 42, 0.35);
+      transition: transform 0.1s ease, filter 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .big-buzzer-btn:active {
+      transform: scale(0.97);
+    }
+    .big-buzzer-btn.won {
+      background: linear-gradient(135deg, #15803d, #166534);
+      box-shadow: 0 12px 28px rgba(21, 115, 71, 0.35);
+    }
+    .big-buzzer-btn.locked {
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      border-color: var(--border-input);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
     .score-mini-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -615,6 +705,7 @@
       background: #003b6f;
       color: #fff;
       margin-bottom: 16px;
+      flex-wrap: wrap;
     }
 
     /* Queue Item Cards */
@@ -630,10 +721,6 @@
       justify-content: space-between;
       gap: 12px;
     }
-    .queue-item.active-lane {
-      border: 2px solid var(--xmas-red);
-      background: var(--xmas-red-soft);
-    }
     .queue-item.on-deck {
       border: 2px solid var(--xmas-gold);
       background: var(--xmas-gold-soft);
@@ -642,19 +729,19 @@
     /* Giant Referee Timer */
     .ref-clock-box {
       text-align: center;
-      padding: 30px 20px;
+      padding: 24px 20px;
       border-radius: var(--radius-xl);
       background: var(--bg-page);
       border: 2px solid var(--ieee-blue-border);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .ref-clock {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 4.5rem;
+      font-size: 4.2rem;
       font-weight: 800;
       color: var(--ieee-blue-dark);
       line-height: 1;
-      margin: 10px 0;
+      margin: 8px 0;
     }
     .ref-clock.warning { color: #d97706; }
     .ref-clock.danger { color: var(--xmas-red); animation: pulseAlert 0.7s infinite alternate; }
@@ -666,11 +753,139 @@
       margin-bottom: 16px;
     }
     .lane-box {
-      padding: 14px;
+      padding: 16px;
       border-radius: var(--radius-lg);
       border: 1.5px solid var(--ieee-blue-border);
       background: var(--bg-card);
       text-align: center;
+    }
+    .lane-box.occupied {
+      border: 2px solid var(--xmas-red);
+      background: var(--xmas-red-soft);
+    }
+
+    /* Zone 1 Trivia & Buzzer Boxes (Referee & Zone 1 Scorekeeper) */
+    .z1-qa-card {
+      background: var(--bg-page);
+      border: 2px solid var(--ieee-blue);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .z1-question-text {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--ieee-blue-dark);
+      margin: 8px 0 12px;
+      line-height: 1.35;
+    }
+    .z1-answer-box {
+      background: var(--xmas-green-soft);
+      border: 1.5px solid rgba(21, 115, 71, 0.35);
+      color: var(--xmas-green);
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      font-weight: 800;
+      font-size: 1rem;
+    }
+    .buzzer-status-bar {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-input);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .buzzer-status-bar.locked {
+      background: var(--xmas-red);
+      border-color: var(--xmas-red);
+      color: #fff;
+      animation: pulseAlert 0.8s infinite alternate;
+    }
+
+    /* Fast-Paced Zone 1 Live Scorekeeper Grid */
+    .z1-live-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .z1-team-panel {
+      border: 2px solid var(--ieee-blue-border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      background: var(--bg-card);
+    }
+    .z1-team-panel.buzzed-winner {
+      border-color: var(--xmas-red);
+      box-shadow: 0 0 0 3px rgba(201, 42, 42, 0.18);
+    }
+    .z1-tap-btns {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .z1-tap-btn {
+      padding: 14px 12px;
+      font-size: 1rem;
+      font-weight: 800;
+      border-radius: var(--radius-md);
+    }
+    .z1-stat-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      text-align: center;
+    }
+    .z1-stat-pill {
+      background: var(--bg-page);
+      border: 1px solid var(--border-light);
+      border-radius: 9px;
+      padding: 7px 4px;
+      font-size: 0.76rem;
+    }
+
+    /* Dual Side-by-Side Scorekeeper Layout */
+    .dual-score-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .score-lane-col {
+      border: 2px solid var(--ieee-blue-border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      background: var(--bg-card);
+    }
+    .score-lane-col.lane-a-col {
+      border-top: 5px solid var(--ieee-blue);
+    }
+    .score-lane-col.lane-b-col {
+      border-top: 5px solid var(--xmas-red);
+    }
+    .calc-preview {
+      background: var(--ieee-blue-light);
+      border: 1.5px solid var(--ieee-blue-border);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .calc-total {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: var(--ieee-blue-dark);
     }
 
     /* Fullscreen Stage Clock */
@@ -694,26 +909,6 @@
       color: var(--ieee-blue-dark);
       line-height: 1;
       margin: 20px 0;
-    }
-
-    /* Scorekeeper Calculator */
-    .calc-preview {
-      background: var(--ieee-blue-light);
-      border: 1.5px solid var(--ieee-blue-border);
-      border-radius: var(--radius-lg);
-      padding: 16px;
-      margin-top: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .calc-total {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 2rem;
-      font-weight: 800;
-      color: var(--ieee-blue-dark);
     }
 
     /* Leaderboard Table */
@@ -773,6 +968,12 @@
     .toast.show {
       opacity: 1;
       transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 820px) {
+      .dual-score-grid, .z1-live-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     @media (max-width: 640px) {
@@ -847,7 +1048,7 @@
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
 
-  <div class="container">
+  <div class="container" id="mainContainer">
     <div class="festive-bar"></div>
 
     <!-- CLEAN MINIMAL HEADER -->
@@ -888,6 +1089,12 @@
           </button>
           <button class="btn btn-outline btn-lg" onclick="showScreen('screen-checkin')">
             🎫 Squad Check-In
+          </button>
+        </div>
+
+        <div style="margin-top:12px;">
+          <button class="btn btn-ghost btn-sm" onclick="showScreen('screen-buzzer-pad')">
+            🔔 Zone 1 Arena Buzzer Pad
           </button>
         </div>
       </div>
@@ -953,7 +1160,7 @@
     </section>
 
     <!-- ====================================================================
-         SCREEN 2: SQUAD REGISTRATION (CLEAN SINGLE-PURPOSE FORM)
+         SCREEN 2: SQUAD REGISTRATION (SOLO / DUO / TRIO DEFAULT)
          ==================================================================== -->
     <section id="screen-register" class="screen">
       <div class="card">
@@ -973,17 +1180,6 @@
 
           <div class="form-row-2">
             <div class="form-group">
-              <label class="form-label">Captain Full Name *</label>
-              <input type="text" id="regCaptain" class="form-control" placeholder="Captain name" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label">WhatsApp / Phone *</label>
-              <input type="tel" id="regPhone" class="form-control" placeholder="010XXXXXXXX" required />
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
               <label class="form-label">Play Day</label>
               <select id="regDay" class="form-control">
                 <option value="Day 1 · Wed Dec 16">Day 1 · Wed Dec 16</option>
@@ -991,17 +1187,60 @@
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label">Squad Format</label>
-              <select id="regSize" class="form-control">
-                <option value="3 Players (Full Squad)">3 Players (Full Squad)</option>
-                <option value="Solo / Duo (Matchmaking)">Solo / Duo (Pair Us Up)</option>
+              <label class="form-label">Squad Format *</label>
+              <select id="regSize" class="form-control" onchange="updateRegRosterFields()">
+                <option value="Trio" selected>Trio (3 Players)</option>
+                <option value="Duo">Duo (2 Players)</option>
+                <option value="Solo">Solo (1 Player)</option>
               </select>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Teammates Names (Optional)</label>
-            <input type="text" id="regMembers" class="form-control" placeholder="Player 2, Player 3" />
+          <div id="regFormatNotice" class="info-callout" style="display:none;"></div>
+
+          <!-- Player 1 (Captain) -->
+          <div class="roster-member-card">
+            <div class="roster-member-title" id="regP1Heading">Player 1 · Squad Captain</div>
+            <div class="form-row-2">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">Full Name *</label>
+                <input type="text" id="regCaptain" class="form-control" placeholder="Captain full name" required />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">WhatsApp / Phone *</label>
+                <input type="tel" id="regPhone" class="form-control" placeholder="010XXXXXXXX" required />
+              </div>
+            </div>
+          </div>
+
+          <!-- Player 2 (Shown for Trio & Duo) -->
+          <div class="roster-member-card" id="regP2Box">
+            <div class="roster-member-title">Player 2 · Teammate</div>
+            <div class="form-row-2">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" id="regP2NameLabel">Full Name</label>
+                <input type="text" id="regP2Name" class="form-control" placeholder="Player 2 name" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" id="regP2PhoneLabel">WhatsApp / Phone</label>
+                <input type="tel" id="regP2Phone" class="form-control" placeholder="010XXXXXXXX (optional)" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Player 3 (Shown for Trio only) -->
+          <div class="roster-member-card" id="regP3Box">
+            <div class="roster-member-title">Player 3 · Teammate</div>
+            <div class="form-row-2">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">Full Name</label>
+                <input type="text" id="regP3Name" class="form-control" placeholder="Player 3 name" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">WhatsApp / Phone</label>
+                <input type="tel" id="regP3Phone" class="form-control" placeholder="010XXXXXXXX (optional)" />
+              </div>
+            </div>
           </div>
 
           <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">
@@ -1042,7 +1281,35 @@
     </section>
 
     <!-- ====================================================================
-         SCREEN 4: DIGITAL EVENT TICKET (PERSISTENT PASS + PHONE BUZZ CALL-UP)
+         SCREEN 3B: DEDICATED ZONE 1 ARENA BUZZER PAD (OPTIONAL TABLE DEVICE)
+         ==================================================================== -->
+    <section id="screen-buzzer-pad" class="screen">
+      <div class="card" style="max-width:520px;margin:0 auto;">
+        <div class="section-head">
+          <h2 class="section-title">🔔 Zone 1 Arena Buzzer Pad</h2>
+          <button class="btn btn-ghost btn-sm" onclick="goHome()">← Back</button>
+        </div>
+        <p style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:14px;">
+          Using a dedicated phone or tablet at the Zone 1 podium? Select your lane below and tap the big buzzer to lock in first!
+        </p>
+        <div class="form-group">
+          <label class="form-label">Select Arena Lane</label>
+          <select id="padLaneSelect" class="form-control" onchange="renderBuzzerPadUI()">
+            <option value="Lane A">Lane A</option>
+            <option value="Lane B">Lane B</option>
+          </select>
+        </div>
+        <div id="padSquadLabel" style="font-weight:800;color:var(--ieee-blue-dark);margin-bottom:12px;text-align:center;"></div>
+        <button type="button" id="padBigBuzzerBtn" class="big-buzzer-btn" onclick="triggerZone1BuzzFromPad()">
+          <span>🔔 BUZZ IN!</span>
+          <span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap immediately when you know the answer</span>
+        </button>
+        <div id="padLockInfo" style="margin-top:12px;text-align:center;font-size:0.86rem;font-weight:700;color:var(--text-secondary);"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SCREEN 4: DIGITAL EVENT TICKET (PERSISTENT PASS + BUZZ + Z1 BUZZER)
          ==================================================================== -->
     <section id="screen-ticket" class="screen">
       <!-- High-visibility Call-Up Alert Banner -->
@@ -1055,6 +1322,18 @@
         <button class="btn" style="background:#fff;color:var(--xmas-red);font-weight:800;" onclick="acknowledgeCallUp()">
           ✅ Got It — Heading to Lane!
         </button>
+      </div>
+
+      <!-- Live Zone 1 Buzzer Panel (Automatically shown when Squad is Playing in Arena) -->
+      <div id="ticketZ1BuzzerPanel" class="z1-buzzer-panel" style="display:none;">
+        <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--xmas-red);margin-bottom:8px;">
+          ⚡ Zone 1 · Live Trivia Buzzer
+        </div>
+        <button type="button" id="ticketBigBuzzerBtn" class="big-buzzer-btn" onclick="triggerZone1BuzzFromTicket()">
+          <span>🔔 BUZZ IN!</span>
+          <span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap first to answer!</span>
+        </button>
+        <div id="ticketBuzzerStatusNote" style="margin-top:10px;font-size:0.85rem;font-weight:700;color:var(--text-secondary);"></div>
       </div>
 
       <div class="ticket-card">
@@ -1086,8 +1365,46 @@
             <div style="font-size:0.83rem;color:var(--ieee-blue-dark);">
               <strong>📳 Phone Call-Up Alert:</strong> <span id="alertStatusText">Keep this tab open — your phone will buzz when called.</span>
             </div>
-            <div style="display:flex;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" onclick="enableAndTestBuzz()">🔔 Enable &amp; Test Buzz</button>
+              <button class="btn btn-outline btn-sm" onclick="toggleTicketRosterEditor()">✏️ Update Roster</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Roster Update Box (Great for Solo/Duo pairing updates) -->
+          <div id="ticketRosterEditBox" style="display:none;margin-top:14px;padding:14px;border-radius:var(--radius-md);background:var(--bg-page);border:1px solid var(--border-light);">
+            <div style="font-weight:800;font-size:0.88rem;color:var(--ieee-blue-dark);margin-bottom:10px;">Update Squad Format &amp; Teammates</div>
+            <div class="form-group">
+              <label class="form-label">Squad Format</label>
+              <select id="editTicketSize" class="form-control" onchange="syncTicketRosterEditorVisibility()">
+                <option value="Trio">Trio (3 Players)</option>
+                <option value="Duo">Duo (2 Players)</option>
+                <option value="Solo">Solo (1 Player)</option>
+              </select>
+            </div>
+            <div id="editTicketP2Row" class="form-row-2" style="margin-bottom:10px;">
+              <div>
+                <label class="form-label">Player 2 Name</label>
+                <input type="text" id="editTicketP2Name" class="form-control" placeholder="Teammate 2 name" />
+              </div>
+              <div>
+                <label class="form-label">Player 2 Phone</label>
+                <input type="tel" id="editTicketP2Phone" class="form-control" placeholder="010XXXXXXXX" />
+              </div>
+            </div>
+            <div id="editTicketP3Row" class="form-row-2" style="margin-bottom:10px;">
+              <div>
+                <label class="form-label">Player 3 Name</label>
+                <input type="text" id="editTicketP3Name" class="form-control" placeholder="Teammate 3 name" />
+              </div>
+              <div>
+                <label class="form-label">Player 3 Phone</label>
+                <input type="tel" id="editTicketP3Phone" class="form-control" placeholder="010XXXXXXXX" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-green btn-sm" onclick="saveTicketRosterUpdate()">💾 Save Roster</button>
+              <button class="btn btn-ghost btn-sm" onclick="toggleTicketRosterEditor(false)">Cancel</button>
             </div>
           </div>
 
@@ -1165,22 +1482,27 @@
           <div class="role-card selected" data-role="queue" onclick="selectStaffRole('queue', this)">
             <div class="r-icon">📋</div>
             <div class="r-name">Queue Marshal</div>
-            <div class="r-desc">Manage waiting squads, assign lanes, and buzz phones when called.</div>
+            <div class="r-desc">Manage waiting squads, edit active lanes, and buzz phones when called.</div>
           </div>
           <div class="role-card" data-role="referee" onclick="selectStaffRole('referee', this)">
             <div class="r-icon">⏱️</div>
             <div class="r-name">Referee / MC</div>
-            <div class="r-desc">Control the 120s arena timer, start/pause/reset, and end matches.</div>
+            <div class="r-desc">Control the 120s timer, Zone 1 live Q&amp;A + buzzer, and finish runs.</div>
+          </div>
+          <div class="role-card" data-role="zone1" onclick="selectStaffRole('zone1', this)">
+            <div class="r-icon">⚡</div>
+            <div class="r-name">Zone 1 Live Scorer</div>
+            <div class="r-desc">See live Q&amp;A + buzzer winner and score Zone 1 in 1 tap.</div>
           </div>
           <div class="role-card" data-role="scorekeeper" onclick="selectStaffRole('scorekeeper', this)">
             <div class="r-icon">🧮</div>
-            <div class="r-name">Scorekeeper</div>
-            <div class="r-desc">Enter times &amp; results for finished squads with auto-calculation.</div>
+            <div class="r-name">Match Scorekeeper</div>
+            <div class="r-desc">Score Lane A &amp; B side-by-side and edit saved scores if needed.</div>
           </div>
           <div class="role-card" data-role="admin" onclick="selectStaffRole('admin', this)">
             <div class="r-icon">⚙️</div>
             <div class="r-name">Event Lead</div>
-            <div class="r-desc">Edit welcome page info, rewards, and event configuration.</div>
+            <div class="r-desc">Edit welcome page info, Zone 1 trivia bank, and rewards.</div>
           </div>
         </div>
 
@@ -1212,35 +1534,42 @@
         <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
       </div>
 
-      <!-- Current Arena Lanes Summary -->
+      <!-- Current Arena Lanes Summary (Editable while in active lane!) -->
       <div class="lane-cards">
-        <div class="lane-box">
+        <div class="lane-box" id="qmLaneACard">
           <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Lane A (Active)</div>
           <div id="qmLaneA" style="font-weight:800;color:var(--ieee-blue-dark);margin-top:4px;">Empty</div>
+          <div id="qmLaneASub" style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px;"></div>
+          <div id="qmLaneAActions" style="display:none;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px;"></div>
         </div>
-        <div class="lane-box">
+        <div class="lane-box" id="qmLaneBCard">
           <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Lane B (Active)</div>
           <div id="qmLaneB" style="font-weight:800;color:var(--ieee-blue-dark);margin-top:4px;">Empty</div>
+          <div id="qmLaneBSub" style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px;"></div>
+          <div id="qmLaneBActions" style="display:none;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px;"></div>
         </div>
       </div>
 
       <div class="card">
         <div class="section-head">
-          <h2 class="section-title">Squad Queue</h2>
-          <input type="text" id="qmSearchInput" class="form-control" style="max-width:210px;padding:7px 11px;font-size:0.84rem;" placeholder="Filter squad..." oninput="renderQueueMarshalList()" />
+          <div>
+            <h2 class="section-title">Waiting Squad Queue</h2>
+            <div id="qmQueueStats" style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">Only waiting &amp; on-deck squads appear here.</div>
+          </div>
+          <input type="text" id="qmSearchInput" class="form-control" style="max-width:210px;padding:7px 11px;font-size:0.84rem;" placeholder="Filter waiting squad..." oninput="renderQueueMarshalList()" />
         </div>
         <div id="qmSquadList"></div>
       </div>
     </section>
 
     <!-- ====================================================================
-         STAFF STATION B: REFEREE / MC TIMER ZONE ONLY
+         STAFF STATION B: REFEREE / MC TIMER + ZONE 1 Q&A / BUZZER
          ==================================================================== -->
     <section id="station-referee" class="screen">
       <div class="station-banner">
         <div>
           <div style="font-size:0.74rem;opacity:0.8;text-transform:uppercase;letter-spacing:0.06em;">Staff Station</div>
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">⏱️ Referee &amp; MC Timer Zone</div>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">⏱️ Referee &amp; MC Console</div>
         </div>
         <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
       </div>
@@ -1278,111 +1607,499 @@
           <button class="btn btn-primary" onclick="finishActiveMatch()">✅ Finish Run → Send to Scorekeepers</button>
         </div>
       </div>
+
+      <!-- ZONE 1 REFEREE PANEL: LIVE BUZZER + PRIVATE QUESTIONS & ANSWERS -->
+      <div class="card">
+        <div class="section-head">
+          <h2 class="section-title">⚡ Zone 1 · Referee Buzzer &amp; Trivia Q&amp;A</h2>
+          <span style="font-size:0.76rem;font-weight:700;color:var(--xmas-red);">🔒 Visible to Referee &amp; Z1 Scorer Only</span>
+        </div>
+
+        <!-- Live Buzzer Lockout Bar -->
+        <div id="refBuzzerBar" class="buzzer-status-bar">
+          <div>
+            <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;opacity:0.85;">Live Buzzer Status</div>
+            <div id="refBuzzerText" style="font-weight:800;font-size:1rem;">🟢 Buzzer Open — Waiting for players...</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-xs" onclick="manualTriggerBuzz('A')">🔔 Lane A</button>
+            <button class="btn btn-outline btn-xs" onclick="manualTriggerBuzz('B')">🔔 Lane B</button>
+            <button class="btn btn-gold btn-xs" onclick="resetZone1Buzzer()">🔓 Reset Buzzer</button>
+          </div>
+        </div>
+
+        <!-- Question & Answer Reveal Box -->
+        <div class="z1-qa-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="refQBadge" style="font-size:0.78rem;font-weight:800;color:var(--ieee-blue);text-transform:uppercase;">Question 1 / 20</span>
+            <button class="btn btn-outline btn-xs" id="refToggleRevealBtn" onclick="toggleZ1QuestionReveal()">👁️ Reveal / Hide Q&amp;A</button>
+          </div>
+          <div id="refQBody">
+            <div id="refQuestionText" class="z1-question-text">Question text</div>
+            <div id="refAnswerBox" class="z1-answer-box">✅ Answer: —</div>
+          </div>
+          <div id="refHiddenNotice" style="display:none;padding:16px;text-align:center;color:var(--text-muted);font-size:0.86rem;">
+            Question &amp; Answer hidden on standby. Click <strong>Reveal Q&amp;A</strong> or <strong>Next Question</strong> when ready.
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="stepZ1Question(-1)">⏮️ Prev</button>
+            <button class="btn btn-primary btn-sm" style="flex:1;" onclick="stepZ1Question(1, true)">⏭️ Next Question &amp; Reset Buzzer</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ====================================================================
-         STAFF STATION C: SCOREKEEPER ONLY (FINISHED SQUADS + AUTO-CALCULATION)
+         STAFF STATION C1: ZONE 1 FAST LIVE SCOREKEEPER
+         ==================================================================== -->
+    <section id="station-zone1" class="screen">
+      <div class="station-banner">
+        <div>
+          <div style="font-size:0.74rem;opacity:0.8;text-transform:uppercase;letter-spacing:0.06em;">Staff Station</div>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">⚡ Zone 1 Live Scorekeeper</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="switchStaffStation('scorekeeper')">🧮 Match Scorekeeper</button>
+          <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
+        </div>
+      </div>
+
+      <!-- Synced Question & Answer Box for Immediate Scoring -->
+      <div class="card" style="padding:18px;">
+        <div class="section-head" style="margin-bottom:8px;">
+          <span id="z1SkQBadge" style="font-size:0.8rem;font-weight:800;color:var(--ieee-blue);text-transform:uppercase;">Question 1 / 20</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-xs" onclick="stepZ1Question(-1)">⏮️ Prev</button>
+            <button class="btn btn-outline btn-xs" onclick="toggleZ1QuestionReveal()">👁️ Toggle Reveal</button>
+            <button class="btn btn-primary btn-xs" onclick="stepZ1Question(1, true)">⏭️ Next Q + Reset Buzzer</button>
+          </div>
+        </div>
+        <div id="z1SkQuestionText" class="z1-question-text" style="margin-top:4px;">Question text</div>
+        <div id="z1SkAnswerBox" class="z1-answer-box">✅ Answer: —</div>
+      </div>
+
+      <!-- Live Buzzer Lockout Bar -->
+      <div id="z1SkBuzzerBar" class="buzzer-status-bar">
+        <div>
+          <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;opacity:0.85;">Zone 1 Buzzer</div>
+          <div id="z1SkBuzzerText" style="font-weight:800;font-size:1.05rem;">🟢 Buzzer Open</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-xs" onclick="manualTriggerBuzz('A')">🔔 Lane A</button>
+          <button class="btn btn-outline btn-xs" onclick="manualTriggerBuzz('B')">🔔 Lane B</button>
+          <button class="btn btn-gold btn-sm" onclick="resetZone1Buzzer()">🔓 Reset Buzzer</button>
+        </div>
+      </div>
+
+      <!-- Side-by-Side 1-Tap Fast Scoring Panels for Lane A & Lane B -->
+      <div class="z1-live-grid">
+        <!-- Lane A Live Panel -->
+        <div class="z1-team-panel" id="z1PanelA">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <span style="font-size:0.75rem;font-weight:800;color:var(--ieee-blue);text-transform:uppercase;">Lane A Squad</span>
+            <span id="z1LivePtsA" style="font-family:'JetBrains Mono',monospace;font-size:1.35rem;font-weight:800;color:var(--ieee-blue-dark);">0 pts</span>
+          </div>
+          <select id="z1SelectA" class="form-control" style="margin-bottom:10px;font-weight:700;" onchange="renderZone1LiveStation()"></select>
+
+          <div class="z1-tap-btns">
+            <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('A', 'correct', 1, true)">✅ Correct (+15) &amp; Next Q</button>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" class="btn btn-red z1-tap-btn" onclick="applyZone1Tap('A', 'wrong', 1, false)">❌ Wrong (-5)</button>
+              <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('A', 'steal', 1, true)">⚡ Steal (+10)</button>
+            </div>
+          </div>
+
+          <div class="z1-stat-pills">
+            <div class="z1-stat-pill">
+              <div>Correct: <strong id="z1CntACorrect">0</strong></div>
+              <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px;" onclick="applyZone1Tap('A', 'correct', -1, false)">-1</button>
+            </div>
+            <div class="z1-stat-pill">
+              <div>Wrong: <strong id="z1CntAWrong">0</strong></div>
+              <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px;" onclick="applyZone1Tap('A', 'wrong', -1, false)">-1</button>
+            </div>
+            <div class="z1-stat-pill">
+              <div>Steals: <strong id="z1CntASteal">0</strong></div>
+              <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px;" onclick="applyZone1Tap('A', 'steal', -1, false)">-1</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lane B Live Panel -->
+        <div class="z1-team-panel" id="z1PanelB">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <span style="font-size:0.75rem;font-weight:800;color:var(--xmas-red);text-transform:uppercase;">Lane B Squad</span>
+            <span id="z1LivePtsB" style="font-family:'JetBrains Mono',monospace;font-size:1.35rem;font-weight:800;color:var(--ieee-blue-dark);">0 pts</span>
+          </div>
+          <select id="z1SelectB" class="form-control" style="margin-bottom:10px;font-weight:700;" onchange="renderZone1LiveStation()"></select>
+
+          <div class="z1-tap-btns">
+            <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('B', 'correct', 1, true)">✅ Correct (+15) &amp; Next Q</button>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" class="btn btn-red z1-tap-btn" onclick="applyZone1Tap('B', 'wrong', 1, false)">❌ Wrong (-5)</button>
+              <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('B', 'steal', 1, true)">⚡ Steal (+10)</button>
+            </div>
+          </div>
+
+          <div class="z1-stat-pills">
+            <div class="z1-stat-pill">
+              <div>Correct: <strong id="z1CntBCorrect">0</strong></div>
+              <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px;" onclick="applyZone1Tap('B', 'correct', -1, false)">-1</button>
+            </div>
+            <div class="z1-stat-pill">
+              <div>Wrong: <strong id="z1CntBWrong">0</strong></div>
+              <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px;" onclick="applyZone1Tap('B', 'wrong', -1, false)">-1</button>
+            </div>
+            <div class="z1-stat-pill">
+              <div>Steals: <strong id="z1CntBSteal">0</strong></div>
+              <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px;" onclick="applyZone1Tap('B', 'steal', -1, false)">-1</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;text-align:center;font-size:0.82rem;color:var(--text-muted);">
+        All Zone 1 points automatically sync to the squad’s record and pre-fill in the Match Scorekeeper!
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         STAFF STATION C2: MATCH SCOREKEEPER (SIDE-BY-SIDE LANE A & B + EDIT OLD)
          ==================================================================== -->
     <section id="station-scorekeeper" class="screen">
       <div class="station-banner">
         <div>
           <div style="font-size:0.74rem;opacity:0.8;text-transform:uppercase;letter-spacing:0.06em;">Staff Station</div>
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">🧮 Scorekeeper Station</div>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">🧮 Match Scorekeeper Station</div>
         </div>
-        <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="switchStaffStation('zone1')">⚡ Zone 1 Live Scorer</button>
+          <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
+        </div>
       </div>
 
-      <div class="card">
-        <div class="section-head">
-          <h2 class="section-title">Finished Squads Ready for Scoring</h2>
+      <!-- Mode Switcher Bar: Active Unscored Squads vs Edit Old Score -->
+      <div class="card" style="padding:18px 22px;">
+        <div class="section-head" style="margin-bottom:6px;">
+          <h2 class="section-title" id="skModeHeading">Finished Squads Awaiting Score</h2>
+          <button type="button" class="btn btn-outline btn-sm" id="skToggleModeBtn" onclick="toggleScorekeeperMode()">
+            ✏️ Edit an Old Score
+          </button>
         </div>
-        <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:14px;">
-          Only squads that have finished playing in the lanes appear here. Select a squad, enter their zone numbers &amp; times, and total points calculate automatically.
+        <p id="skModeDesc" style="font-size:0.85rem;color:var(--text-secondary);">
+          Score Lane A and Lane B side-by-side at the same time. Once saved, squads are removed from this list so you never double-score a team.
         </p>
+      </div>
 
-        <div class="form-group">
-          <label class="form-label">Select Finished Squad</label>
-          <select id="skSquadSelect" class="form-control" onchange="loadFinishedSquadIntoCalc()"></select>
+      <!-- MODE 1: ACTIVE SIDE-BY-SIDE SCORING (UNSCORED FINISHED SQUADS ONLY) -->
+      <div id="skDualModeWrap">
+        <div id="skEmptyNotice" class="card" style="display:none;text-align:center;color:var(--text-muted);font-size:0.9rem;">
+          No unscored finished squads waiting right now. Once the Referee or Queue Marshal marks a match as Finished, Lane A and Lane B squads will appear here automatically.
         </div>
 
-        <div id="skEmptyNotice" style="display:none;padding:18px;border-radius:var(--radius-md);background:var(--bg-page);text-align:center;color:var(--text-muted);font-size:0.88rem;">
-          No finished squads waiting right now. Once the Referee or Queue Marshal marks a squad as Finished, they will appear here automatically.
+        <div id="skDualFormWrap">
+          <div class="dual-score-grid">
+            <!-- LEFT COLUMN: LANE A -->
+            <div class="score-lane-col lane-a-col">
+              <div style="font-size:0.78rem;font-weight:800;color:var(--ieee-blue);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">
+                🔵 Lane A Squad
+              </div>
+              <div class="form-group">
+                <select id="skSelectA" class="form-control" style="font-weight:700;" onchange="loadDualSquadIntoCol('A')"></select>
+              </div>
+
+              <div id="skColFieldsA">
+                <!-- Zone 1 -->
+                <div class="info-box" style="margin-bottom:10px;padding:12px;">
+                  <h3 style="margin-bottom:8px;font-size:0.88rem;">⚡ Zone 1 · Trivia Blitz</h3>
+                  <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Correct (+15)</label>
+                      <input type="number" id="skA_Z1Correct" class="form-control" value="0" min="0" oninput="recalcDualPreview('A')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Wrong (-5)</label>
+                      <input type="number" id="skA_Z1Wrong" class="form-control" value="0" min="0" oninput="recalcDualPreview('A')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Steals (+10)</label>
+                      <input type="number" id="skA_Z1Steal" class="form-control" value="0" min="0" oninput="recalcDualPreview('A')" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Zone 2 -->
+                <div class="info-box" style="margin-bottom:10px;padding:12px;">
+                  <h3 style="margin-bottom:8px;font-size:0.88rem;">🎯 Zone 2 · Obstacle Sprint</h3>
+                  <div class="form-row-2" style="gap:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Run Time (Sec)</label>
+                      <input type="number" id="skA_Z2Sec" class="form-control" value="0" min="0" max="120" oninput="recalcDualPreview('A')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Cone Faults (-2s)</label>
+                      <input type="number" id="skA_Z2Faults" class="form-control" value="0" min="0" oninput="recalcDualPreview('A')" />
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:14px;margin-top:8px;font-size:0.8rem;font-weight:600;flex-wrap:wrap;">
+                    <label><input type="checkbox" id="skA_Z2Done" checked onchange="recalcDualPreview('A')" /> Completed (+60)</label>
+                    <label><input type="checkbox" id="skA_Z2First" onchange="handleMutualExclusiveCheck('A', 'Z2First')" /> Finished First (+15)</label>
+                  </div>
+                </div>
+
+                <!-- Zone 3 -->
+                <div class="info-box" style="margin-bottom:10px;padding:12px;">
+                  <h3 style="margin-bottom:8px;font-size:0.88rem;">🔐 Zone 3 · Code Cracker</h3>
+                  <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Time (Sec)</label>
+                      <input type="number" id="skA_Z3Sec" class="form-control" value="0" min="0" max="120" oninput="recalcDualPreview('A')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Digits (+15)</label>
+                      <input type="number" id="skA_Z3Digits" class="form-control" value="0" min="0" max="6" oninput="recalcDualPreview('A')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Wrong (-5)</label>
+                      <input type="number" id="skA_Z3Wrong" class="form-control" value="0" min="0" oninput="recalcDualPreview('A')" />
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:14px;margin-top:8px;font-size:0.8rem;font-weight:600;flex-wrap:wrap;">
+                    <label><input type="checkbox" id="skA_Z3Unlocked" onchange="recalcDualPreview('A')" /> Unlocked (+15)</label>
+                    <label><input type="checkbox" id="skA_Z3First" onchange="handleMutualExclusiveCheck('A', 'Z3First')" /> First to Crack (+15)</label>
+                  </div>
+                </div>
+
+                <!-- Match Bonus -->
+                <div class="form-row-2" style="gap:8px;">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label" style="font-size:0.76rem;">1v1 Match Result</label>
+                    <select id="skA_MatchWin" class="form-control" style="font-size:0.84rem;" onchange="handleMutualExclusiveWin('A')">
+                      <option value="0">Standard (+0 pts)</option>
+                      <option value="25">Won Match (+25 pts)</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label" style="font-size:0.76rem;">Sunset 2x Bonus</label>
+                    <select id="skA_SunsetZone" class="form-control" style="font-size:0.84rem;" onchange="recalcDualPreview('A')">
+                      <option value="none">None</option>
+                      <option value="z1">Zone 1 (2x)</option>
+                      <option value="z2">Zone 2 (2x)</option>
+                      <option value="z3">Zone 3 (2x)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="calc-preview">
+                  <div>
+                    <div style="font-size:0.72rem;font-weight:700;color:var(--ieee-blue);text-transform:uppercase;">Lane A Breakdown</div>
+                    <div id="skA_Breakdown" style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;">Z1: 0 · Z2: 0 · Z3: 0 · Bonus: 0</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-size:0.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Total</div>
+                    <div id="skA_Total" class="calc-total">0</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT COLUMN: LANE B -->
+            <div class="score-lane-col lane-b-col">
+              <div style="font-size:0.78rem;font-weight:800;color:var(--xmas-red);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">
+                🔴 Lane B Squad
+              </div>
+              <div class="form-group">
+                <select id="skSelectB" class="form-control" style="font-weight:700;" onchange="loadDualSquadIntoCol('B')"></select>
+              </div>
+
+              <div id="skColFieldsB">
+                <!-- Zone 1 -->
+                <div class="info-box" style="margin-bottom:10px;padding:12px;">
+                  <h3 style="margin-bottom:8px;font-size:0.88rem;">⚡ Zone 1 · Trivia Blitz</h3>
+                  <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Correct (+15)</label>
+                      <input type="number" id="skB_Z1Correct" class="form-control" value="0" min="0" oninput="recalcDualPreview('B')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Wrong (-5)</label>
+                      <input type="number" id="skB_Z1Wrong" class="form-control" value="0" min="0" oninput="recalcDualPreview('B')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Steals (+10)</label>
+                      <input type="number" id="skB_Z1Steal" class="form-control" value="0" min="0" oninput="recalcDualPreview('B')" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Zone 2 -->
+                <div class="info-box" style="margin-bottom:10px;padding:12px;">
+                  <h3 style="margin-bottom:8px;font-size:0.88rem;">🎯 Zone 2 · Obstacle Sprint</h3>
+                  <div class="form-row-2" style="gap:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Run Time (Sec)</label>
+                      <input type="number" id="skB_Z2Sec" class="form-control" value="0" min="0" max="120" oninput="recalcDualPreview('B')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Cone Faults (-2s)</label>
+                      <input type="number" id="skB_Z2Faults" class="form-control" value="0" min="0" oninput="recalcDualPreview('B')" />
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:14px;margin-top:8px;font-size:0.8rem;font-weight:600;flex-wrap:wrap;">
+                    <label><input type="checkbox" id="skB_Z2Done" checked onchange="recalcDualPreview('B')" /> Completed (+60)</label>
+                    <label><input type="checkbox" id="skB_Z2First" onchange="handleMutualExclusiveCheck('B', 'Z2First')" /> Finished First (+15)</label>
+                  </div>
+                </div>
+
+                <!-- Zone 3 -->
+                <div class="info-box" style="margin-bottom:10px;padding:12px;">
+                  <h3 style="margin-bottom:8px;font-size:0.88rem;">🔐 Zone 3 · Code Cracker</h3>
+                  <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Time (Sec)</label>
+                      <input type="number" id="skB_Z3Sec" class="form-control" value="0" min="0" max="120" oninput="recalcDualPreview('B')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Digits (+15)</label>
+                      <input type="number" id="skB_Z3Digits" class="form-control" value="0" min="0" max="6" oninput="recalcDualPreview('B')" />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size:0.76rem;">Wrong (-5)</label>
+                      <input type="number" id="skB_Z3Wrong" class="form-control" value="0" min="0" oninput="recalcDualPreview('B')" />
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:14px;margin-top:8px;font-size:0.8rem;font-weight:600;flex-wrap:wrap;">
+                    <label><input type="checkbox" id="skB_Z3Unlocked" onchange="recalcDualPreview('B')" /> Unlocked (+15)</label>
+                    <label><input type="checkbox" id="skB_Z3First" onchange="handleMutualExclusiveCheck('B', 'Z3First')" /> First to Crack (+15)</label>
+                  </div>
+                </div>
+
+                <!-- Match Bonus -->
+                <div class="form-row-2" style="gap:8px;">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label" style="font-size:0.76rem;">1v1 Match Result</label>
+                    <select id="skB_MatchWin" class="form-control" style="font-size:0.84rem;" onchange="handleMutualExclusiveWin('B')">
+                      <option value="0">Standard (+0 pts)</option>
+                      <option value="25">Won Match (+25 pts)</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label" style="font-size:0.76rem;">Sunset 2x Bonus</label>
+                    <select id="skB_SunsetZone" class="form-control" style="font-size:0.84rem;" onchange="recalcDualPreview('B')">
+                      <option value="none">None</option>
+                      <option value="z1">Zone 1 (2x)</option>
+                      <option value="z2">Zone 2 (2x)</option>
+                      <option value="z3">Zone 3 (2x)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="calc-preview">
+                  <div>
+                    <div style="font-size:0.72rem;font-weight:700;color:var(--xmas-red);text-transform:uppercase;">Lane B Breakdown</div>
+                    <div id="skB_Breakdown" style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;">Z1: 0 · Z2: 0 · Z3: 0 · Bonus: 0</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-size:0.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Total</div>
+                    <div id="skB_Total" class="calc-total">0</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-lg" style="width:100%;margin-top:16px;" onclick="submitDualCalculatedScores()">
+            ✅ Save &amp; Publish Squad Scores
+          </button>
+        </div>
+      </div>
+
+      <!-- MODE 2: EDIT AN ALREADY-SCORED SQUAD (CORRECTION MODE) -->
+      <div id="skEditOldWrap" class="card" style="display:none;">
+        <div class="info-callout">
+          ✏️ <strong>Correction Mode:</strong> Select an already-scored squad below to fix a mistake and re-publish their updated score.
         </div>
 
-        <div id="skCalculatorForm">
-          <!-- Zone 1 -->
+        <div id="skNoScoredNotice" style="display:none;padding:16px;text-align:center;color:var(--text-muted);">
+          No squads have saved scores yet.
+        </div>
+
+        <div id="skEditOldForm">
+          <div class="form-group">
+            <label class="form-label">Select Already-Scored Squad</label>
+            <select id="skOldSelect" class="form-control" onchange="loadOldSquadIntoEditor()"></select>
+          </div>
+
           <div class="info-box" style="margin-bottom:12px;">
             <h3 style="margin-bottom:10px;">⚡ Zone 1 · Trivia Blitz</h3>
             <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;">
               <div>
                 <label class="form-label">Correct (+15)</label>
-                <input type="number" id="skZ1Correct" class="form-control" value="0" min="0" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z1Correct" class="form-control" value="0" min="0" oninput="recalcOldPreview()" />
               </div>
               <div>
                 <label class="form-label">Wrong (-5)</label>
-                <input type="number" id="skZ1Wrong" class="form-control" value="0" min="0" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z1Wrong" class="form-control" value="0" min="0" oninput="recalcOldPreview()" />
               </div>
               <div>
                 <label class="form-label">Steals (+10)</label>
-                <input type="number" id="skZ1Steal" class="form-control" value="0" min="0" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z1Steal" class="form-control" value="0" min="0" oninput="recalcOldPreview()" />
               </div>
             </div>
           </div>
 
-          <!-- Zone 2 -->
           <div class="info-box" style="margin-bottom:12px;">
             <h3 style="margin-bottom:10px;">🎯 Zone 2 · Obstacle Sprint</h3>
             <div class="form-row-2">
               <div>
                 <label class="form-label">Run Time (Seconds)</label>
-                <input type="number" id="skZ2Sec" class="form-control" value="0" min="0" max="120" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z2Sec" class="form-control" value="0" min="0" max="120" oninput="recalcOldPreview()" />
               </div>
               <div>
                 <label class="form-label">Cone Faults (-2s each)</label>
-                <input type="number" id="skZ2Faults" class="form-control" value="0" min="0" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z2Faults" class="form-control" value="0" min="0" oninput="recalcOldPreview()" />
               </div>
             </div>
             <div style="display:flex;gap:18px;margin-top:10px;font-size:0.86rem;font-weight:600;">
-              <label><input type="checkbox" id="skZ2Done" checked onchange="recalcScorePreview()" /> Completed (+60 pts)</label>
-              <label><input type="checkbox" id="skZ2First" onchange="recalcScorePreview()" /> Finished First (+15 pts)</label>
+              <label><input type="checkbox" id="skOld_Z2Done" checked onchange="recalcOldPreview()" /> Completed (+60 pts)</label>
+              <label><input type="checkbox" id="skOld_Z2First" onchange="recalcOldPreview()" /> Finished First (+15 pts)</label>
             </div>
           </div>
 
-          <!-- Zone 3 -->
           <div class="info-box" style="margin-bottom:12px;">
             <h3 style="margin-bottom:10px;">🔐 Zone 3 · Code Cracker</h3>
             <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;">
               <div>
                 <label class="form-label">Time (Sec)</label>
-                <input type="number" id="skZ3Sec" class="form-control" value="0" min="0" max="120" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z3Sec" class="form-control" value="0" min="0" max="120" oninput="recalcOldPreview()" />
               </div>
               <div>
                 <label class="form-label">Digits (+15)</label>
-                <input type="number" id="skZ3Digits" class="form-control" value="0" min="0" max="6" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z3Digits" class="form-control" value="0" min="0" max="6" oninput="recalcOldPreview()" />
               </div>
               <div>
                 <label class="form-label">Wrong (-5)</label>
-                <input type="number" id="skZ3Wrong" class="form-control" value="0" min="0" oninput="recalcScorePreview()" />
+                <input type="number" id="skOld_Z3Wrong" class="form-control" value="0" min="0" oninput="recalcOldPreview()" />
               </div>
             </div>
             <div style="display:flex;gap:18px;margin-top:10px;font-size:0.86rem;font-weight:600;">
-              <label><input type="checkbox" id="skZ3Unlocked" onchange="recalcScorePreview()" /> Full Code Unlocked (+15)</label>
-              <label><input type="checkbox" id="skZ3First" onchange="recalcScorePreview()" /> First to Crack (+15)</label>
+              <label><input type="checkbox" id="skOld_Z3Unlocked" onchange="recalcOldPreview()" /> Full Code Unlocked (+15)</label>
+              <label><input type="checkbox" id="skOld_Z3First" onchange="recalcOldPreview()" /> First to Crack (+15)</label>
             </div>
           </div>
 
-          <!-- Match Bonus -->
           <div class="form-row-2">
             <div class="form-group">
               <label class="form-label">1v1 Match Result</label>
-              <select id="skMatchWin" class="form-control" onchange="recalcScorePreview()">
+              <select id="skOld_MatchWin" class="form-control" onchange="recalcOldPreview()">
                 <option value="0">Standard / Runner-Up (+0 pts)</option>
                 <option value="25">Won Head-to-Head Match (+25 pts)</option>
               </select>
             </div>
             <div class="form-group">
               <label class="form-label">Sunset 2x Bonus Zone</label>
-              <select id="skSunsetZone" class="form-control" onchange="recalcScorePreview()">
+              <select id="skOld_SunsetZone" class="form-control" onchange="recalcOldPreview()">
                 <option value="none">None</option>
                 <option value="z1">Zone 1 (2x Points)</option>
                 <option value="z2">Zone 2 (2x Points)</option>
@@ -1391,35 +2108,32 @@
             </div>
           </div>
 
-          <!-- Live Auto-Calculation Summary -->
           <div class="calc-preview">
             <div>
-              <div style="font-size:0.76rem;font-weight:700;color:var(--ieee-blue);text-transform:uppercase;">Auto-Calculated Breakdown</div>
-              <div id="calcBreakdownText" style="font-size:0.86rem;color:var(--text-secondary);margin-top:2px;">
-                Z1: 0 pts · Z2: 0 pts · Z3: 0 pts · Bonus: 0 pts
-              </div>
+              <div style="font-size:0.76rem;font-weight:700;color:var(--ieee-blue);text-transform:uppercase;">Updated Breakdown</div>
+              <div id="skOld_Breakdown" style="font-size:0.86rem;color:var(--text-secondary);margin-top:2px;">Z1: 0 · Z2: 0 · Z3: 0 · Bonus: 0</div>
             </div>
             <div style="text-align:right;">
-              <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Grand Total</div>
-              <div id="calcGrandTotal" class="calc-total">0</div>
+              <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Updated Total</div>
+              <div id="skOld_Total" class="calc-total">0</div>
             </div>
           </div>
 
-          <button class="btn btn-primary btn-lg" style="width:100%;margin-top:14px;" onclick="submitCalculatedScore()">
-            ✅ Save &amp; Publish Squad Score
+          <button type="button" class="btn btn-green btn-lg" style="width:100%;margin-top:14px;" onclick="submitEditedOldScore()">
+            💾 Update Saved Score
           </button>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         STAFF STATION D: EVENT LEAD / ADMIN (EDIT WELCOME & REWARDS + SETUP)
+         STAFF STATION D: EVENT LEAD / ADMIN (WELCOME, REWARDS & Z1 QUESTIONS)
          ==================================================================== -->
     <section id="station-admin" class="screen">
       <div class="station-banner">
         <div>
           <div style="font-size:0.74rem;opacity:0.8;text-transform:uppercase;letter-spacing:0.06em;">Event Lead</div>
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">⚙️ Edit Welcome Page &amp; Rewards</div>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">⚙️ Event Settings &amp; Trivia Bank</div>
         </div>
         <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
       </div>
@@ -1485,7 +2199,20 @@
         </button>
       </div>
 
-      <!-- Optional Firebase Config (Hidden away cleanly inside Event Lead only) -->
+      <!-- Zone 1 Trivia Question Bank Editor (Private to Staff) -->
+      <div class="card">
+        <h2 class="section-title" style="margin-bottom:8px;">⚡ Zone 1 Trivia Question Bank</h2>
+        <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:12px;">
+          One question per line formatted as <code>Question | Answer</code>. Only visible to the Zone 1 Referee, Zone 1 Scorekeeper, and Event Lead.
+        </p>
+        <textarea id="edZ1QuestionsText" class="form-control" rows="8" style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;"></textarea>
+        <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="saveZone1QuestionBank()">💾 Save Zone 1 Questions</button>
+          <button class="btn btn-ghost btn-sm" onclick="resetDefaultZone1Questions()">↺ Restore Default Questions</button>
+        </div>
+      </div>
+
+      <!-- Optional Firebase Config -->
       <div class="card">
         <h2 class="section-title" style="margin-bottom:10px;">🔧 Backend Connection (Optional)</h2>
         <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:10px;">
@@ -1555,6 +2282,29 @@
       rewardBonus: "Special holiday giveaways throughout the event!"
     };
 
+    const DEFAULT_Z1_QUESTIONS = [
+      { q: "What does CPU stand for?", a: "Central Processing Unit" },
+      { q: "Which planet in our solar system has the most moons?", a: "Saturn" },
+      { q: "In binary, what is the decimal number 10?", a: "1010" },
+      { q: "What chemical element has the symbol 'Au'?", a: "Gold" },
+      { q: "Who is considered the first computer programmer?", a: "Ada Lovelace" },
+      { q: "What does HTTP stand for?", a: "HyperText Transfer Protocol" },
+      { q: "Which layer of the OSI model handles IP routing?", a: "Network Layer (Layer 3)" },
+      { q: "What is the speed of light in vacuum (approx. in km/s)?", a: "300,000 km/s" },
+      { q: "Which company created the TypeScript programming language?", a: "Microsoft" },
+      { q: "What is the powerhouse of the cell?", a: "Mitochondria" },
+      { q: "In Git, which command creates a new branch and switches to it?", a: "git checkout -b (or git switch -c)" },
+      { q: "What year was IEEE founded (after AIEE & IRE merger)?", a: "1963" },
+      { q: "Which gas makes up ~78% of Earth's atmosphere?", a: "Nitrogen" },
+      { q: "What does LED stand for?", a: "Light Emitting Diode" },
+      { q: "How many bits are in 1 byte?", a: "8 bits" },
+      { q: "What is the hardest natural substance on Earth?", a: "Diamond" },
+      { q: "Which sorting algorithm has an average time complexity of O(n log n) and uses divide-and-conquer with a pivot?", a: "QuickSort" },
+      { q: "What is the unit of electrical resistance?", a: "Ohm (Ω)" },
+      { q: "Which continent has the most countries?", a: "Africa" },
+      { q: "What does RAM stand for?", a: "Random Access Memory" }
+    ];
+
     /* ==========================================================================
        2. STATE MANAGEMENT
        ========================================================================== */
@@ -1565,6 +2315,8 @@
     let selectedStaffRole = "queue";
     let activeStaffRole = null;
     let lastAlertedKey = "";
+    let lastBuzzHandledAt = 0;
+    let skEditOldMode = false;
 
     let state = {
       eventInfo: { ...DEFAULT_EVENT_INFO },
@@ -1574,13 +2326,24 @@
         remainingSec: 120,
         running: false,
         endTime: 0
+      },
+      zone1: {
+        questions: DEFAULT_Z1_QUESTIONS.map(x => ({ ...x })),
+        currentQIndex: 0,
+        revealed: true,
+        buzzer: {
+          lockedSide: "", // "" | "A" | "B"
+          squadId: "",
+          squadName: "",
+          buzzedAtMs: 0
+        }
       }
     };
 
     let mySquadId = localStorage.getItem("ws_my_squad_id") || "";
 
     /* ==========================================================================
-       3. INITIALIZATION (SILENT BACKGROUND SYNC — NO CLUTTERED BADGES)
+       3. INITIALIZATION (SILENT BACKGROUND SYNC)
        ========================================================================== */
     function spawnSnowflakes() {
       const layer = document.getElementById("snowLayer");
@@ -1636,6 +2399,7 @@
     async function initApp() {
       syncThemeToggleUI();
       spawnSnowflakes();
+      updateRegRosterFields();
       loadLocalState();
       renderWelcomeContent();
       updateMyTicketNav();
@@ -1678,6 +2442,26 @@
             syncRefClockUI();
           }
         });
+
+        db.ref("zone1").on("value", (snap) => {
+          if (snap.exists()) {
+            const val = snap.val();
+            state.zone1 = {
+              questions: Array.isArray(val.questions) && val.questions.length ? val.questions : DEFAULT_Z1_QUESTIONS.map(x => ({ ...x })),
+              currentQIndex: typeof val.currentQIndex === "number" ? val.currentQIndex : 0,
+              revealed: val.revealed !== false,
+              buzzer: {
+                lockedSide: "",
+                squadId: "",
+                squadName: "",
+                buzzedAtMs: 0,
+                ...(val.buzzer || {})
+              }
+            };
+            handleZone1BuzzerSideEffect();
+            refreshAllViews();
+          }
+        });
       } catch (err) {
         console.warn("Running in local mode:", err);
       }
@@ -1691,6 +2475,22 @@
           state.eventInfo = { ...DEFAULT_EVENT_INFO, ...(parsed.eventInfo || {}) };
           state.squads = parsed.squads || {};
           state.timer = { ...state.timer, ...(parsed.timer || {}) };
+          if (parsed.zone1) {
+            state.zone1 = {
+              questions: Array.isArray(parsed.zone1.questions) && parsed.zone1.questions.length
+                ? parsed.zone1.questions
+                : DEFAULT_Z1_QUESTIONS.map(x => ({ ...x })),
+              currentQIndex: typeof parsed.zone1.currentQIndex === "number" ? parsed.zone1.currentQIndex : 0,
+              revealed: parsed.zone1.revealed !== false,
+              buzzer: {
+                lockedSide: "",
+                squadId: "",
+                squadName: "",
+                buzzedAtMs: 0,
+                ...(parsed.zone1.buzzer || {})
+              }
+            };
+          }
         } catch (e) {}
       }
       refreshAllViews();
@@ -1700,21 +2500,24 @@
       localStorage.setItem("ws_clean_state_v2", JSON.stringify(state));
     }
 
-    // Cross-tab sync when testing locally across multiple browser tabs
     window.addEventListener("storage", (e) => {
       if (e.key === "ws_clean_state_v2") {
         loadLocalState();
         renderWelcomeContent();
+        handleZone1BuzzerSideEffect();
       }
     });
 
     function refreshAllViews() {
       updateMyTicketNav();
       renderMyTicket();
+      renderBuzzerPadUI();
       renderStandings();
       renderQueueMarshalList();
       updateActiveLanesUI();
-      populateFinishedSquadsDropdown();
+      renderZone1RefereePanel();
+      renderZone1LiveStation();
+      populateScorekeeperDropdowns();
     }
 
     /* ==========================================================================
@@ -1724,6 +2527,15 @@
       document.querySelectorAll(".screen").forEach(el => el.classList.remove("active"));
       const target = document.getElementById(screenId);
       if (target) target.classList.add("active");
+
+      const container = document.getElementById("mainContainer");
+      if (container) {
+        if (screenId === "station-scorekeeper" || screenId === "station-zone1") {
+          container.classList.add("wide-mode");
+        } else {
+          container.classList.remove("wide-mode");
+        }
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -1751,7 +2563,7 @@
     }
 
     /* ==========================================================================
-       5. EDITABLE WELCOME PAGE CONTENT
+       5. EDITABLE WELCOME PAGE CONTENT & Z1 QUESTION BANK
        ========================================================================== */
     function renderWelcomeContent() {
       const info = state.eventInfo;
@@ -1786,6 +2598,9 @@
       document.getElementById("edReward2").value = info.reward2;
       document.getElementById("edReward3").value = info.reward3;
       document.getElementById("edRewardBonus").value = info.rewardBonus;
+
+      const qLines = (state.zone1.questions || []).map(item => `${item.q} | ${item.a}`).join("\n");
+      document.getElementById("edZ1QuestionsText").value = qLines;
     }
 
     async function saveEditableEventInfo() {
@@ -1813,20 +2628,102 @@
       showToast("✅ Welcome page & rewards updated!");
     }
 
+    async function saveZone1QuestionBank() {
+      const raw = document.getElementById("edZ1QuestionsText").value.trim();
+      const lines = raw.split("\n").map(l => l.trim()).filter(Boolean);
+      const parsed = lines.map(line => {
+        const parts = line.split("|");
+        return {
+          q: (parts[0] || "").trim(),
+          a: (parts.slice(1).join("|") || "—").trim()
+        };
+      }).filter(item => item.q);
+
+      if (!parsed.length) {
+        showToast("⚠️ Enter at least one question in 'Question | Answer' format.");
+        return;
+      }
+      state.zone1.questions = parsed;
+      state.zone1.currentQIndex = 0;
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("zone1/questions").set(parsed);
+        await db.ref("zone1/currentQIndex").set(0);
+      }
+      showToast(`✅ Saved ${parsed.length} Zone 1 trivia questions!`);
+    }
+
+    async function resetDefaultZone1Questions() {
+      state.zone1.questions = DEFAULT_Z1_QUESTIONS.map(x => ({ ...x }));
+      state.zone1.currentQIndex = 0;
+      populateAdminEditor();
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("zone1/questions").set(state.zone1.questions);
+        await db.ref("zone1/currentQIndex").set(0);
+      }
+      showToast("↺ Default Zone 1 questions restored.");
+    }
+
     /* ==========================================================================
-       6. SQUAD REGISTRATION, CHECK-IN LOGIN & DIGITAL TICKET + PHONE BUZZ
+       6. SQUAD REGISTRATION (SOLO / DUO / TRIO), CHECK-IN & DIGITAL TICKET
        ========================================================================== */
+    function updateRegRosterFields() {
+      const size = document.getElementById("regSize").value;
+      const p2Box = document.getElementById("regP2Box");
+      const p3Box = document.getElementById("regP3Box");
+      const notice = document.getElementById("regFormatNotice");
+      const p1Heading = document.getElementById("regP1Heading");
+      const p2NameInput = document.getElementById("regP2Name");
+      const p2NameLabel = document.getElementById("regP2NameLabel");
+
+      if (size === "Solo") {
+        p2Box.style.display = "none";
+        p3Box.style.display = "none";
+        p2NameInput.required = false;
+        p1Heading.textContent = "Solo Player Information";
+        notice.style.display = "block";
+        notice.textContent = "ℹ️ Solo Entry: Fill in your details below — we'll pair you into a Trio squad at check-in!";
+      } else if (size === "Duo") {
+        p2Box.style.display = "block";
+        p3Box.style.display = "none";
+        p2NameInput.required = true;
+        p2NameLabel.textContent = "Full Name *";
+        p1Heading.textContent = "Player 1 · Squad Captain";
+        notice.style.display = "block";
+        notice.textContent = "ℹ️ Duo Squad: Fill in both players' info below — we can pair a Solo player with you if needed!";
+      } else {
+        p2Box.style.display = "block";
+        p3Box.style.display = "block";
+        p2NameInput.required = false;
+        p2NameLabel.textContent = "Full Name";
+        p1Heading.textContent = "Player 1 · Squad Captain";
+        notice.style.display = "none";
+      }
+    }
+
     async function handleSquadRegister(e) {
       e.preventDefault();
       const name = document.getElementById("regSquadName").value.trim();
       const captain = document.getElementById("regCaptain").value.trim();
       const phone = document.getElementById("regPhone").value.trim();
       const day = document.getElementById("regDay").value;
-      const size = document.getElementById("regSize").value;
-      const members = document.getElementById("regMembers").value.trim();
+      const size = document.getElementById("regSize").value || "Trio";
+
+      const p2Name = size !== "Solo" ? document.getElementById("regP2Name").value.trim() : "";
+      const p2Phone = size !== "Solo" ? document.getElementById("regP2Phone").value.trim() : "";
+      const p3Name = size === "Trio" ? document.getElementById("regP3Name").value.trim() : "";
+      const p3Phone = size === "Trio" ? document.getElementById("regP3Phone").value.trim() : "";
 
       if (!name || !captain || !phone) return;
+      if (size === "Duo" && !p2Name) {
+        showToast("Please enter Player 2's name for a Duo squad.");
+        return;
+      }
 
+      const memberNames = [p2Name, p3Name].filter(Boolean).join(", ");
       const count = Object.keys(state.squads || {}).length;
       const squadId = "WS-" + (101 + count);
 
@@ -1837,15 +2734,19 @@
         phone,
         day,
         size,
-        members,
+        teammate2: { name: p2Name, phone: p2Phone },
+        teammate3: { name: p3Name, phone: p3Phone },
+        members: memberNames,
         status: "Waiting",
         lane: "",
+        lastLane: "",
         callNonce: 0,
         z1: 0,
         z2: 0,
         z3: 0,
         bonus: 0,
         total: 0,
+        rawInputs: {},
         createdAt: Date.now()
       };
 
@@ -1858,9 +2759,11 @@
       mySquadId = squadId;
       localStorage.setItem("ws_my_squad_id", squadId);
       e.target.reset();
+      document.getElementById("regSize").value = "Trio";
+      updateRegRosterFields();
       refreshAllViews();
       showScreen("screen-ticket");
-      showToast(`🎫 Ticket ${squadId} created!`);
+      showToast(`🎫 Ticket ${squadId} (${size}) created!`);
     }
 
     function handleSquadLogin(e) {
@@ -1895,14 +2798,66 @@
       showScreen("screen-checkin");
     }
 
+    function toggleTicketRosterEditor(forceState) {
+      const box = document.getElementById("ticketRosterEditBox");
+      const sq = mySquadId ? state.squads[mySquadId] : null;
+      if (!box || !sq) return;
+      const show = typeof forceState === "boolean" ? forceState : box.style.display === "none";
+      box.style.display = show ? "block" : "none";
+      if (show) {
+        const normalizedSize = ["Solo", "Duo", "Trio"].includes(sq.size) ? sq.size : "Trio";
+        document.getElementById("editTicketSize").value = normalizedSize;
+        document.getElementById("editTicketP2Name").value = (sq.teammate2 && sq.teammate2.name) || "";
+        document.getElementById("editTicketP2Phone").value = (sq.teammate2 && sq.teammate2.phone) || "";
+        document.getElementById("editTicketP3Name").value = (sq.teammate3 && sq.teammate3.name) || "";
+        document.getElementById("editTicketP3Phone").value = (sq.teammate3 && sq.teammate3.phone) || "";
+        syncTicketRosterEditorVisibility();
+      }
+    }
+
+    function syncTicketRosterEditorVisibility() {
+      const sz = document.getElementById("editTicketSize").value;
+      document.getElementById("editTicketP2Row").style.display = sz === "Solo" ? "none" : "grid";
+      document.getElementById("editTicketP3Row").style.display = sz === "Trio" ? "grid" : "none";
+    }
+
+    async function saveTicketRosterUpdate() {
+      const sq = mySquadId ? state.squads[mySquadId] : null;
+      if (!sq) return;
+      const size = document.getElementById("editTicketSize").value;
+      const p2Name = size !== "Solo" ? document.getElementById("editTicketP2Name").value.trim() : "";
+      const p2Phone = size !== "Solo" ? document.getElementById("editTicketP2Phone").value.trim() : "";
+      const p3Name = size === "Trio" ? document.getElementById("editTicketP3Name").value.trim() : "";
+      const p3Phone = size === "Trio" ? document.getElementById("editTicketP3Phone").value.trim() : "";
+      const members = [p2Name, p3Name].filter(Boolean).join(", ");
+
+      const patch = {
+        size,
+        teammate2: { name: p2Name, phone: p2Phone },
+        teammate3: { name: p3Name, phone: p3Phone },
+        members
+      };
+      Object.assign(sq, patch);
+      saveLocalState();
+      refreshAllViews();
+      toggleTicketRosterEditor(false);
+      if (firebaseReady && db) {
+        await db.ref("squads/" + sq.id).update(patch);
+      }
+      showToast("✅ Squad roster updated!");
+    }
+
     function renderMyTicket() {
       const sq = mySquadId ? state.squads[mySquadId] : null;
       if (!sq) return;
 
       document.getElementById("ticketIdText").textContent = sq.id;
       document.getElementById("ticketSquadName").textContent = sq.name;
-      document.getElementById("ticketMetaText").textContent = `Captain: ${sq.captain} · ${sq.day}`;
-      document.getElementById("ticketRosterText").textContent = sq.members ? `Roster: ${sq.members}` : sq.size;
+      const fmtBadge = sq.size || "Trio";
+      document.getElementById("ticketMetaText").textContent = `Captain: ${sq.captain} · ${fmtBadge} · ${sq.day}`;
+      document.getElementById("ticketRosterText").textContent = sq.members
+        ? `Teammates: ${sq.members}`
+        : `${fmtBadge} Squad`;
 
       // Queue position among waiting squads
       const waiting = Object.values(state.squads || {})
@@ -1917,6 +2872,7 @@
       // Status Pill & Call-Up Banner
       const pill = document.getElementById("ticketStatusPill");
       const banner = document.getElementById("ticketCallBanner");
+      const z1Panel = document.getElementById("ticketZ1BuzzerPanel");
       pill.className = "ticket-status-pill";
 
       if (sq.status === "Playing") {
@@ -1925,22 +2881,27 @@
         banner.classList.add("visible");
         document.getElementById("callBannerHeadline").textContent = `YOUR SQUAD IS UP! (${sq.lane || "ARENA"})`;
         document.getElementById("callBannerSub").textContent = `${sq.name} (${sq.id}), report to ${sq.lane || "the arena"} immediately!`;
+        z1Panel.style.display = "block";
+        syncTicketBuzzerButton(sq);
       } else if (sq.status === "OnDeck") {
         pill.classList.add("ondeck");
         pill.textContent = "⏳ ON DECK — GET READY";
         banner.classList.add("visible");
         document.getElementById("callBannerHeadline").textContent = "GET READY — YOU’RE ON DECK!";
         document.getElementById("callBannerSub").textContent = "Head toward the staging area. Your match starts next!";
+        z1Panel.style.display = "none";
       } else if (sq.status === "Finished" || sq.status === "Scored") {
         pill.classList.add("done");
         pill.textContent = "✅ Run Completed";
         banner.classList.remove("visible");
+        z1Panel.style.display = "none";
       } else {
         pill.textContent = "Waiting in Queue";
         banner.classList.remove("visible");
+        z1Panel.style.display = "none";
       }
 
-      // Trigger real phone buzz + chime when newly called!
+      // Trigger real phone buzz + chime when newly called
       const alertKey = `${sq.id}_${sq.status}_${sq.callNonce || 0}`;
       if ((sq.status === "Playing" || sq.status === "OnDeck") && alertKey !== lastAlertedKey) {
         lastAlertedKey = alertKey;
@@ -1952,6 +2913,30 @@
       document.getElementById("tScoreZ2").textContent = sq.z2 || 0;
       document.getElementById("tScoreZ3").textContent = sq.z3 || 0;
       document.getElementById("tScoreTotal").textContent = sq.total || 0;
+    }
+
+    function syncTicketBuzzerButton(sq) {
+      const btn = document.getElementById("ticketBigBuzzerBtn");
+      const note = document.getElementById("ticketBuzzerStatusNote");
+      const bz = state.zone1.buzzer || {};
+      const mySide = sq.lane === "Lane B" ? "B" : "A";
+
+      btn.classList.remove("won", "locked");
+      if (!bz.lockedSide) {
+        btn.disabled = false;
+        btn.innerHTML = `<span>🔔 BUZZ IN!</span><span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap first to answer!</span>`;
+        note.textContent = "🟢 Buzzer is OPEN — ready for next question!";
+      } else if (bz.lockedSide === mySide || bz.squadId === sq.id) {
+        btn.disabled = true;
+        btn.classList.add("won");
+        btn.innerHTML = `<span>✅ YOU BUZZED FIRST!</span><span style="font-size:0.84rem;font-weight:600;">Give your answer to the Referee now!</span>`;
+        note.textContent = "🏆 Locked for your squad!";
+      } else {
+        btn.disabled = true;
+        btn.classList.add("locked");
+        btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(bz.squadName || ("Lane " + bz.lockedSide))} buzzed first</span>`;
+        note.textContent = "Wait for the Referee to reset the buzzer for the next question.";
+      }
     }
 
     function triggerDeviceBuzzAndChime() {
@@ -1987,7 +2972,7 @@
           <td style="font-weight:800;color:${idx < 4 ? "var(--ieee-blue)" : "var(--text-muted)"};">#${idx + 1}</td>
           <td>
             <strong>${escapeHtml(s.name)}</strong>
-            <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(s.id)}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(s.id)} · ${escapeHtml(s.size || "Trio")}</div>
           </td>
           <td style="font-family:'JetBrains Mono',monospace;">${s.z1 || 0}</td>
           <td style="font-family:'JetBrains Mono',monospace;">${s.z2 || 0}</td>
@@ -2011,6 +2996,29 @@
       cardEl.classList.add("selected");
     }
 
+    function switchStaffStation(role) {
+      activeStaffRole = role;
+      if (role === "queue") {
+        renderQueueMarshalList();
+        updateActiveLanesUI();
+        showScreen("station-queue");
+      } else if (role === "referee") {
+        updateActiveLanesUI();
+        syncRefClockUI();
+        renderZone1RefereePanel();
+        showScreen("station-referee");
+      } else if (role === "zone1") {
+        renderZone1LiveStation();
+        showScreen("station-zone1");
+      } else if (role === "scorekeeper") {
+        populateScorekeeperDropdowns();
+        showScreen("station-scorekeeper");
+      } else if (role === "admin") {
+        populateAdminEditor();
+        showScreen("station-admin");
+      }
+    }
+
     async function unlockSelectedStation() {
       const pin = document.getElementById("staffPinInput").value.trim();
       const email = document.getElementById("staffEmailInput").value.trim();
@@ -2032,24 +3040,8 @@
         return;
       }
 
-      activeStaffRole = selectedStaffRole;
       document.getElementById("staffPinInput").value = "";
-
-      if (activeStaffRole === "queue") {
-        renderQueueMarshalList();
-        updateActiveLanesUI();
-        showScreen("station-queue");
-      } else if (activeStaffRole === "referee") {
-        updateActiveLanesUI();
-        syncRefClockUI();
-        showScreen("station-referee");
-      } else if (activeStaffRole === "scorekeeper") {
-        populateFinishedSquadsDropdown();
-        showScreen("station-scorekeeper");
-      } else if (activeStaffRole === "admin") {
-        populateAdminEditor();
-        showScreen("station-admin");
-      }
+      switchStaffStation(selectedStaffRole);
     }
 
     function exitStaffStation() {
@@ -2058,7 +3050,7 @@
     }
 
     /* ==========================================================================
-       9. STATION A: QUEUE MARSHAL (QUEUE ONLY)
+       9. STATION A: QUEUE MARSHAL (ACTIVE LANES EDITABLE + WAITING QUEUE ONLY)
        ========================================================================== */
     function updateActiveLanesUI() {
       const squads = Object.values(state.squads || {});
@@ -2076,6 +3068,155 @@
       if (qmB) qmB.textContent = labelB;
       if (refA) refA.textContent = labelA;
       if (refB) refB.textContent = labelB;
+
+      // Active lane cards in Queue Marshal with edit actions while in lane
+      const cardA = document.getElementById("qmLaneACard");
+      const cardB = document.getElementById("qmLaneBCard");
+      const subA = document.getElementById("qmLaneASub");
+      const subB = document.getElementById("qmLaneBSub");
+      const actA = document.getElementById("qmLaneAActions");
+      const actB = document.getElementById("qmLaneBActions");
+
+      if (cardA && subA && actA) {
+        if (laneA) {
+          cardA.classList.add("occupied");
+          subA.textContent = `${laneA.size || "Trio"} · Capt. ${laneA.captain} (${laneA.phone || ""})`;
+          actA.style.display = "flex";
+          actA.innerHTML = `
+            <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${laneA.id}', 'Lane A')">✅ Finish</button>
+            <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${laneA.id}', 'Lane B')">⇄ Move to B</button>
+            <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${laneA.id}')">↩ Back to Queue</button>
+            <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${laneA.id}')">📳 Buzz</button>
+          `;
+        } else {
+          cardA.classList.remove("occupied");
+          subA.textContent = "Ready for next squad";
+          actA.style.display = "none";
+          actA.innerHTML = "";
+        }
+      }
+
+      if (cardB && subB && actB) {
+        if (laneB) {
+          cardB.classList.add("occupied");
+          subB.textContent = `${laneB.size || "Trio"} · Capt. ${laneB.captain} (${laneB.phone || ""})`;
+          actB.style.display = "flex";
+          actB.innerHTML = `
+            <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${laneB.id}', 'Lane B')">✅ Finish</button>
+            <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${laneB.id}', 'Lane A')">⇄ Move to A</button>
+            <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${laneB.id}')">↩ Back to Queue</button>
+            <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${laneB.id}')">📳 Buzz</button>
+          `;
+        } else {
+          cardB.classList.remove("occupied");
+          subB.textContent = "Ready for next squad";
+          actB.style.display = "none";
+          actB.innerHTML = "";
+        }
+      }
+    }
+
+    async function assignSquadToLane(id, targetLane) {
+      const sq = state.squads[id];
+      if (!sq) return;
+
+      const existing = Object.values(state.squads || {}).find(
+        s => s.status === "Playing" && s.lane === targetLane && s.id !== id
+      );
+      if (existing) {
+        const ok = confirm(`${targetLane} currently has ${existing.id} (${existing.name}). Return them to Waiting and put ${sq.name} in ${targetLane}?`);
+        if (!ok) return;
+        existing.status = "Waiting";
+        existing.lane = "";
+        if (firebaseReady && db) {
+          await db.ref("squads/" + existing.id).update({ status: "Waiting", lane: "" });
+        }
+      }
+
+      const patch = {
+        status: "Playing",
+        lane: targetLane,
+        lastLane: targetLane,
+        callNonce: (sq.callNonce || 0) + 1
+      };
+      Object.assign(sq, patch);
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + id).update(patch);
+      }
+      showToast(`📳 Buzz sent to ${sq.name} (${targetLane})!`);
+    }
+
+    async function swapOrMoveActiveLane(id, newLane) {
+      const sq = state.squads[id];
+      if (!sq) return;
+      const oldLane = sq.lane || (newLane === "Lane A" ? "Lane B" : "Lane A");
+      const otherSq = Object.values(state.squads || {}).find(
+        s => s.status === "Playing" && s.lane === newLane && s.id !== id
+      );
+
+      sq.lane = newLane;
+      sq.lastLane = newLane;
+      sq.callNonce = (sq.callNonce || 0) + 1;
+
+      if (otherSq) {
+        otherSq.lane = oldLane;
+        otherSq.lastLane = oldLane;
+        otherSq.callNonce = (otherSq.callNonce || 0) + 1;
+      }
+
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + sq.id).update({ lane: sq.lane, lastLane: sq.lastLane, callNonce: sq.callNonce });
+        if (otherSq) {
+          await db.ref("squads/" + otherSq.id).update({ lane: otherSq.lane, lastLane: otherSq.lastLane, callNonce: otherSq.callNonce });
+        }
+      }
+      showToast(otherSq ? `⇄ Swapped ${sq.name} & ${otherSq.name}!` : `⇄ Moved ${sq.name} to ${newLane}!`);
+    }
+
+    async function returnLaneSquadToQueue(id) {
+      const sq = state.squads[id];
+      if (!sq) return;
+      const patch = { status: "Waiting", lane: "" };
+      Object.assign(sq, patch);
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + id).update(patch);
+      }
+      showToast(`↩ Returned ${sq.name} to the waiting queue.`);
+    }
+
+    async function finishLaneSquad(id, laneName) {
+      const sq = state.squads[id];
+      if (!sq) return;
+      const patch = {
+        status: "Finished",
+        lane: "",
+        lastLane: laneName || sq.lastLane || sq.lane || ""
+      };
+      Object.assign(sq, patch);
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + id).update(patch);
+      }
+      showToast(`✅ ${sq.name} finished & sent to Scorekeepers!`);
+    }
+
+    async function rebuzzLaneSquad(id) {
+      const sq = state.squads[id];
+      if (!sq) return;
+      const nextNonce = (sq.callNonce || 0) + 1;
+      sq.callNonce = nextNonce;
+      saveLocalState();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + id).update({ callNonce: nextNonce });
+      }
+      showToast(`📳 Re-buzzed ${sq.name} (${sq.lane})!`);
     }
 
     function renderQueueMarshalList() {
@@ -2083,61 +3224,359 @@
       if (!container) return;
       const query = (document.getElementById("qmSearchInput")?.value || "").trim().toLowerCase();
 
-      const squads = Object.values(state.squads || {})
+      const allSquads = Object.values(state.squads || {});
+      const playingCount = allSquads.filter(s => s.status === "Playing").length;
+      const completedCount = allSquads.filter(s => s.status === "Finished" || s.status === "Scored").length;
+
+      // ONLY squads waiting or on-deck belong in the Squad Queue!
+      const waitingSquads = allSquads
+        .filter(s => s.status === "Waiting" || s.status === "OnDeck")
         .filter(s => !query || s.name.toLowerCase().includes(query) || s.id.toLowerCase().includes(query))
         .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
-      if (!squads.length) {
-        container.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads in queue yet.</div>`;
+      const statsEl = document.getElementById("qmQueueStats");
+      if (statsEl) {
+        statsEl.textContent = `Waiting in Queue: ${waitingSquads.length} · In Active Lanes: ${playingCount} · Finished/Scored (Removed): ${completedCount}`;
+      }
+
+      if (!waitingSquads.length) {
+        container.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads waiting in queue right now.</div>`;
         return;
       }
 
-      container.innerHTML = squads.map(s => {
-        const cls = s.status === "Playing" ? "active-lane" : s.status === "OnDeck" ? "on-deck" : "";
+      container.innerHTML = waitingSquads.map(s => {
+        const isOnDeck = s.status === "OnDeck";
         return `
-          <div class="queue-item ${cls}">
+          <div class="queue-item ${isOnDeck ? "on-deck" : ""}">
             <div>
               <div style="font-weight:800;color:var(--ieee-blue-dark);">
                 ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
-                <span style="font-size:0.76rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--ieee-blue-light);color:var(--ieee-blue);margin-left:6px;">
-                  ${escapeHtml(s.status)}${s.lane ? " (" + escapeHtml(s.lane) + ")" : ""}
+                <span style="font-size:0.74rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg-subtle);color:var(--text-secondary);margin-left:5px;">
+                  ${escapeHtml(s.size || "Trio")}
+                </span>
+                <span style="font-size:0.74rem;font-weight:700;padding:2px 8px;border-radius:999px;background:${isOnDeck ? "var(--xmas-gold)" : "var(--ieee-blue-light)"};color:${isOnDeck ? "#0f172a" : "var(--ieee-blue)"};margin-left:4px;">
+                  ${isOnDeck ? "⏳ On Deck" : "Waiting"}
                 </span>
               </div>
               <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
-                Capt. ${escapeHtml(s.captain)} · ${escapeHtml(s.phone || "")}
+                Capt. ${escapeHtml(s.captain)} · ${escapeHtml(s.phone || "")}${s.members ? " · Team: " + escapeHtml(s.members) : ""}
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-outline btn-sm" onclick="setSquadQueueState('${s.id}', 'OnDeck', '')">⏳ On Deck</button>
-              <button class="btn btn-primary btn-sm" onclick="setSquadQueueState('${s.id}', 'Playing', 'Lane A')">📳 Lane A</button>
-              <button class="btn btn-primary btn-sm" onclick="setSquadQueueState('${s.id}', 'Playing', 'Lane B')">📳 Lane B</button>
-              <button class="btn btn-green btn-sm" onclick="setSquadQueueState('${s.id}', 'Finished', '')">✅ Finished</button>
+              <button class="btn btn-outline btn-sm" onclick="toggleOnDeckState('${s.id}')">${isOnDeck ? "↩ Waiting" : "⏳ On Deck"}</button>
+              <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane A')">📳 Lane A</button>
+              <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane B')">📳 Lane B</button>
             </div>
           </div>
         `;
       }).join("");
     }
 
-    async function setSquadQueueState(id, status, lane) {
+    async function toggleOnDeckState(id) {
       const sq = state.squads[id];
       if (!sq) return;
+      const nextStatus = sq.status === "OnDeck" ? "Waiting" : "OnDeck";
       const patch = {
-        status,
-        lane: lane || "",
+        status: nextStatus,
+        lane: "",
         callNonce: (sq.callNonce || 0) + 1
       };
       Object.assign(sq, patch);
       saveLocalState();
       refreshAllViews();
-
       if (firebaseReady && db) {
         await db.ref("squads/" + id).update(patch);
       }
-      showToast(status === "Playing" ? `📳 Buzz sent to ${sq.name} (${lane})!` : `Updated ${sq.name} → ${status}`);
+      showToast(nextStatus === "OnDeck" ? `⏳ ${sq.name} called On Deck!` : `Returned ${sq.name} to Waiting.`);
     }
 
     /* ==========================================================================
-       10. STATION B: REFEREE / MC TIMER ZONE (TIMER ONLY)
+       10. ZONE 1 LIVE BUZZER + QUESTIONS & ANSWERS (REFEREE & Z1 SCORER ONLY)
+       ========================================================================== */
+    function handleZone1BuzzerSideEffect() {
+      const bz = state.zone1.buzzer || {};
+      if (bz.lockedSide && bz.buzzedAtMs && bz.buzzedAtMs !== lastBuzzHandledAt) {
+        lastBuzzHandledAt = bz.buzzedAtMs;
+        if (activeStaffRole === "referee" || activeStaffRole === "zone1") {
+          playChime(bz.lockedSide === "A" ? 880 : 660, 0.35);
+          showToast(`🔔 BUZZED FIRST: Lane ${bz.lockedSide} (${bz.squadName || "Squad"})!`);
+        }
+      }
+    }
+
+    async function commitZone1Buzz(side, squadId, squadName) {
+      if (state.zone1.buzzer && state.zone1.buzzer.lockedSide) return false;
+      const buzzPayload = {
+        lockedSide: side,
+        squadId: squadId || "",
+        squadName: squadName || ("Lane " + side),
+        buzzedAtMs: getNowMs()
+      };
+
+      if (firebaseReady && db) {
+        let won = false;
+        await db.ref("zone1/buzzer").transaction((curr) => {
+          if (curr && curr.lockedSide) return; // Already locked!
+          won = true;
+          return buzzPayload;
+        });
+        return won;
+      } else {
+        state.zone1.buzzer = buzzPayload;
+        saveLocalState();
+        handleZone1BuzzerSideEffect();
+        refreshAllViews();
+        return true;
+      }
+    }
+
+    async function triggerZone1BuzzFromTicket() {
+      const sq = mySquadId ? state.squads[mySquadId] : null;
+      if (!sq || sq.status !== "Playing") return;
+      const side = sq.lane === "Lane B" ? "B" : "A";
+      const ok = await commitZone1Buzz(side, sq.id, sq.name);
+      if (ok && navigator.vibrate) navigator.vibrate([250, 80, 250]);
+    }
+
+    async function triggerZone1BuzzFromPad() {
+      const laneName = document.getElementById("padLaneSelect").value;
+      const side = laneName === "Lane B" ? "B" : "A";
+      const activeSq = Object.values(state.squads || {}).find(s => s.status === "Playing" && s.lane === laneName);
+      const ok = await commitZone1Buzz(side, activeSq ? activeSq.id : "", activeSq ? activeSq.name : laneName);
+      if (ok && navigator.vibrate) navigator.vibrate([250, 80, 250]);
+    }
+
+    function renderBuzzerPadUI() {
+      const sel = document.getElementById("padLaneSelect");
+      const lbl = document.getElementById("padSquadLabel");
+      const btn = document.getElementById("padBigBuzzerBtn");
+      const info = document.getElementById("padLockInfo");
+      if (!sel || !btn) return;
+
+      const laneName = sel.value;
+      const side = laneName === "Lane B" ? "B" : "A";
+      const activeSq = Object.values(state.squads || {}).find(s => s.status === "Playing" && s.lane === laneName);
+      if (lbl) {
+        lbl.textContent = activeSq ? `${laneName}: ${activeSq.id} · ${activeSq.name}` : `${laneName} (Ready)`;
+      }
+
+      const bz = state.zone1.buzzer || {};
+      btn.classList.remove("won", "locked");
+      if (!bz.lockedSide) {
+        btn.disabled = false;
+        btn.innerHTML = `<span>🔔 BUZZ IN (${laneName.toUpperCase()})</span><span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap first to answer!</span>`;
+        if (info) info.textContent = "🟢 Buzzer Open";
+      } else if (bz.lockedSide === side) {
+        btn.disabled = true;
+        btn.classList.add("won");
+        btn.innerHTML = `<span>✅ ${laneName.toUpperCase()} BUZZED FIRST!</span><span style="font-size:0.84rem;font-weight:600;">Answer the question now!</span>`;
+        if (info) info.textContent = "🏆 Locked for " + laneName;
+      } else {
+        btn.disabled = true;
+        btn.classList.add("locked");
+        btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(bz.squadName || ("Lane " + bz.lockedSide))} buzzed first</span>`;
+        if (info) info.textContent = "Wait for Referee reset";
+      }
+    }
+
+    async function manualTriggerBuzz(side) {
+      const laneName = side === "B" ? "Lane B" : "Lane A";
+      const activeSq = Object.values(state.squads || {}).find(s => s.status === "Playing" && s.lane === laneName);
+      await commitZone1Buzz(side, activeSq ? activeSq.id : "", activeSq ? activeSq.name : laneName);
+    }
+
+    async function resetZone1Buzzer() {
+      const emptyBuzz = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+      state.zone1.buzzer = emptyBuzz;
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("zone1/buzzer").set(emptyBuzz);
+      }
+      showToast("🔓 Zone 1 Buzzer reset & open!");
+    }
+
+    async function stepZ1Question(delta, alsoResetBuzzer = false) {
+      const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
+      const total = list.length || 1;
+      let nextIdx = (state.zone1.currentQIndex + delta) % total;
+      if (nextIdx < 0) nextIdx += total;
+
+      state.zone1.currentQIndex = nextIdx;
+      state.zone1.revealed = true;
+      if (alsoResetBuzzer) {
+        state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+      }
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("zone1").update({
+          currentQIndex: nextIdx,
+          revealed: true,
+          ...(alsoResetBuzzer ? { buzzer: state.zone1.buzzer } : {})
+        });
+      }
+    }
+
+    async function toggleZ1QuestionReveal() {
+      const nextRev = !state.zone1.revealed;
+      state.zone1.revealed = nextRev;
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("zone1/revealed").set(nextRev);
+      }
+    }
+
+    function renderZone1RefereePanel() {
+      const bzBar = document.getElementById("refBuzzerBar");
+      const bzText = document.getElementById("refBuzzerText");
+      const qBadge = document.getElementById("refQBadge");
+      const qBody = document.getElementById("refQBody");
+      const qHidden = document.getElementById("refHiddenNotice");
+      const qText = document.getElementById("refQuestionText");
+      const aBox = document.getElementById("refAnswerBox");
+      if (!bzBar || !qText) return;
+
+      const bz = state.zone1.buzzer || {};
+      if (bz.lockedSide) {
+        bzBar.classList.add("locked");
+        bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || ("Lane " + bz.lockedSide)}`;
+      } else {
+        bzBar.classList.remove("locked");
+        bzText.textContent = "🟢 Buzzer Open — Waiting for players...";
+      }
+
+      const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
+      const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
+      const item = list[idx] || { q: "No questions loaded", a: "—" };
+
+      qBadge.textContent = `Question ${idx + 1} / ${list.length}`;
+      qText.textContent = item.q;
+      aBox.textContent = `✅ Answer: ${item.a}`;
+
+      if (state.zone1.revealed !== false) {
+        qBody.style.display = "block";
+        qHidden.style.display = "none";
+      } else {
+        qBody.style.display = "none";
+        qHidden.style.display = "block";
+      }
+    }
+
+    /* ==========================================================================
+       10B. STATION C1: ZONE 1 FAST LIVE SCOREKEEPER
+       ========================================================================== */
+    function renderZone1LiveStation() {
+      const bzBar = document.getElementById("z1SkBuzzerBar");
+      const bzText = document.getElementById("z1SkBuzzerText");
+      const qBadge = document.getElementById("z1SkQBadge");
+      const qText = document.getElementById("z1SkQuestionText");
+      const aBox = document.getElementById("z1SkAnswerBox");
+      const selA = document.getElementById("z1SelectA");
+      const selB = document.getElementById("z1SelectB");
+      if (!selA || !selB) return;
+
+      // Sync Question & Answer
+      const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
+      const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
+      const item = list[idx] || { q: "No questions loaded", a: "—" };
+      qBadge.textContent = `Question ${idx + 1} / ${list.length}${state.zone1.revealed === false ? " (Hidden on Ref)" : ""}`;
+      qText.textContent = item.q;
+      aBox.textContent = `✅ Answer: ${item.a}`;
+
+      // Sync Buzzer Banner & Highlight Winning Panel
+      const bz = state.zone1.buzzer || {};
+      const panelA = document.getElementById("z1PanelA");
+      const panelB = document.getElementById("z1PanelB");
+      panelA.classList.remove("buzzed-winner");
+      panelB.classList.remove("buzzed-winner");
+
+      if (bz.lockedSide) {
+        bzBar.classList.add("locked");
+        bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || ("Lane " + bz.lockedSide)}`;
+        if (bz.lockedSide === "A") panelA.classList.add("buzzed-winner");
+        if (bz.lockedSide === "B") panelB.classList.add("buzzed-winner");
+      } else {
+        bzBar.classList.remove("locked");
+        bzText.textContent = "🟢 Buzzer Open — Ready for next buzz";
+      }
+
+      // Populate Squad Dropdowns (auto-selecting active Lane A & Lane B squads!)
+      const eligible = Object.values(state.squads || {}).filter(s => s.status !== "Scored");
+      const laneASq = eligible.find(s => s.status === "Playing" && s.lane === "Lane A");
+      const laneBSq = eligible.find(s => s.status === "Playing" && s.lane === "Lane B");
+
+      const optsHtml = `<option value="">— Select Squad —</option>` + eligible.map(s =>
+        `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)} (${s.lane || s.status})</option>`
+      ).join("");
+
+      const prevA = selA.value;
+      const prevB = selB.value;
+      selA.innerHTML = optsHtml;
+      selB.innerHTML = optsHtml;
+
+      if (laneASq) selA.value = laneASq.id;
+      else if (prevA && eligible.some(s => s.id === prevA)) selA.value = prevA;
+
+      if (laneBSq) selB.value = laneBSq.id;
+      else if (prevB && eligible.some(s => s.id === prevB)) selB.value = prevB;
+
+      syncZ1PanelCounts("A", selA.value);
+      syncZ1PanelCounts("B", selB.value);
+    }
+
+    function syncZ1PanelCounts(side, squadId) {
+      const sq = squadId ? state.squads[squadId] : null;
+      const raw = (sq && sq.rawInputs) || {};
+      const c = raw.z1Correct || 0;
+      const w = raw.z1Wrong || 0;
+      const st = raw.z1Steal || 0;
+      const pts = (c * 15) - (w * 5) + (st * 10);
+
+      document.getElementById(`z1Cnt${side}Correct`).textContent = c;
+      document.getElementById(`z1Cnt${side}Wrong`).textContent = w;
+      document.getElementById(`z1Cnt${side}Steal`).textContent = st;
+      document.getElementById(`z1LivePts${side}`).textContent = `${pts} pts`;
+    }
+
+    async function applyZone1Tap(side, field, delta, advanceQuestion) {
+      const squadId = document.getElementById(`z1Select${side}`).value;
+      const sq = squadId ? state.squads[squadId] : null;
+      if (!sq) {
+        showToast(`⚠️ Select a squad for Lane ${side} first.`);
+        return;
+      }
+
+      const raw = { ...(sq.rawInputs || {}) };
+      if (field === "correct") raw.z1Correct = Math.max(0, (raw.z1Correct || 0) + delta);
+      if (field === "wrong") raw.z1Wrong = Math.max(0, (raw.z1Wrong || 0) + delta);
+      if (field === "steal") raw.z1Steal = Math.max(0, (raw.z1Steal || 0) + delta);
+
+      const z1Pts = (raw.z1Correct || 0) * 15 - (raw.z1Wrong || 0) * 5 + (raw.z1Steal || 0) * 10;
+      sq.rawInputs = raw;
+      sq.z1 = z1Pts;
+      sq.total = (sq.z1 || 0) + (sq.z2 || 0) + (sq.z3 || 0) + (sq.bonus || 0);
+
+      saveLocalState();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + sq.id).update({
+          z1: sq.z1,
+          total: sq.total,
+          rawInputs: sq.rawInputs
+        });
+      }
+
+      if (advanceQuestion) {
+        await stepZ1Question(1, true);
+      } else {
+        refreshAllViews();
+      }
+      showToast(`⚡ ${sq.name}: Zone 1 = ${z1Pts} pts`);
+    }
+
+    /* ==========================================================================
+       11. STATION B: REFEREE / MC TIMER ZONE
        ========================================================================== */
     function getNowMs() {
       return Date.now() + serverTimeOffset;
@@ -2229,10 +3668,12 @@
         return;
       }
       for (const s of active) {
+        const prevLane = s.lane || s.lastLane || "";
         s.status = "Finished";
+        s.lastLane = prevLane;
         s.lane = "";
         if (firebaseReady && db) {
-          await db.ref("squads/" + s.id).update({ status: "Finished", lane: "" });
+          await db.ref("squads/" + s.id).update({ status: "Finished", lane: "", lastLane: prevLane });
         }
       }
       saveLocalState();
@@ -2241,80 +3682,185 @@
     }
 
     /* ==========================================================================
-       11. STATION C: SCOREKEEPER (FINISHED SQUADS ONLY + AUTO-CALCULATION)
+       12. STATION C2: MATCH SCOREKEEPER (SIDE-BY-SIDE LANE A & B + EDIT OLD SCORE)
        ========================================================================== */
-    function populateFinishedSquadsDropdown() {
-      const sel = document.getElementById("skSquadSelect");
+    function toggleScorekeeperMode(forceOldMode) {
+      skEditOldMode = typeof forceOldMode === "boolean" ? forceOldMode : !skEditOldMode;
+      const dualWrap = document.getElementById("skDualModeWrap");
+      const oldWrap = document.getElementById("skEditOldWrap");
+      const btn = document.getElementById("skToggleModeBtn");
+      const heading = document.getElementById("skModeHeading");
+      const desc = document.getElementById("skModeDesc");
+
+      if (skEditOldMode) {
+        dualWrap.style.display = "none";
+        oldWrap.style.display = "block";
+        btn.textContent = "↩ Back to Unscored Matches";
+        heading.textContent = "Edit an Already-Scored Squad";
+        desc.textContent = "Correction mode: only squads that already have saved scores appear here.";
+      } else {
+        dualWrap.style.display = "block";
+        oldWrap.style.display = "none";
+        btn.textContent = "✏️ Edit an Old Score";
+        heading.textContent = "Finished Squads Awaiting Score";
+        desc.textContent = "Score Lane A and Lane B side-by-side at the same time. Once saved, squads are removed from this list so you never double-score a team.";
+      }
+      populateScorekeeperDropdowns();
+    }
+
+    function populateScorekeeperDropdowns() {
+      const selA = document.getElementById("skSelectA");
+      const selB = document.getElementById("skSelectB");
       const emptyNotice = document.getElementById("skEmptyNotice");
-      const calcForm = document.getElementById("skCalculatorForm");
-      if (!sel) return;
+      const dualFormWrap = document.getElementById("skDualFormWrap");
+      if (!selA || !selB) return;
 
-      const finished = Object.values(state.squads || {}).filter(
-        s => s.status === "Finished" || s.status === "Scored"
-      );
+      // 1) Active Mode: ONLY squads with status === "Finished" (already-scored squads are hidden!)
+      const unscoredFinished = Object.values(state.squads || {}).filter(s => s.status === "Finished");
 
-      if (!finished.length) {
-        sel.style.display = "none";
-        calcForm.style.display = "none";
+      if (!unscoredFinished.length) {
         emptyNotice.style.display = "block";
-        return;
+        dualFormWrap.style.display = "none";
+      } else {
+        emptyNotice.style.display = "none";
+        dualFormWrap.style.display = "block";
+
+        const prevA = selA.value;
+        const prevB = selB.value;
+
+        const buildOpts = (excludeId) =>
+          `<option value="">— None / Empty Lane —</option>` +
+          unscoredFinished
+            .filter(s => !excludeId || s.id !== excludeId)
+            .map(s => `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)}${s.lastLane ? " (" + s.lastLane + ")" : ""}</option>`)
+            .join("");
+
+        const laneASq = unscoredFinished.find(s => s.lastLane === "Lane A");
+        const laneBSq = unscoredFinished.find(s => s.lastLane === "Lane B");
+
+        let chosenA = (prevA && unscoredFinished.some(s => s.id === prevA)) ? prevA : (laneASq ? laneASq.id : unscoredFinished[0].id);
+        let chosenB = (prevB && unscoredFinished.some(s => s.id === prevB) && prevB !== chosenA)
+          ? prevB
+          : (laneBSq && laneBSq.id !== chosenA ? laneBSq.id : (unscoredFinished.find(s => s.id !== chosenA)?.id || ""));
+
+        selA.innerHTML = buildOpts("");
+        selA.value = chosenA;
+        selB.innerHTML = buildOpts(chosenA);
+        selB.value = chosenB;
+
+        loadDualSquadIntoCol("A");
+        loadDualSquadIntoCol("B");
       }
 
-      sel.style.display = "block";
-      calcForm.style.display = "block";
-      emptyNotice.style.display = "none";
-
-      const prev = sel.value;
-      sel.innerHTML = finished.map(s =>
-        `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)} [${s.status} — ${s.total || 0} pts]</option>`
-      ).join("");
-
-      if (prev && finished.some(s => s.id === prev)) sel.value = prev;
-      loadFinishedSquadIntoCalc();
+      // 2) Edit Old Score Mode: ONLY squads with status === "Scored"
+      const oldSel = document.getElementById("skOldSelect");
+      const noScoredNotice = document.getElementById("skNoScoredNotice");
+      const oldForm = document.getElementById("skEditOldForm");
+      if (oldSel && noScoredNotice && oldForm) {
+        const scoredSquads = Object.values(state.squads || {}).filter(s => s.status === "Scored");
+        if (!scoredSquads.length) {
+          noScoredNotice.style.display = "block";
+          oldForm.style.display = "none";
+        } else {
+          noScoredNotice.style.display = "none";
+          oldForm.style.display = "block";
+          const prevOld = oldSel.value;
+          oldSel.innerHTML = scoredSquads.map(s =>
+            `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)} [Saved: ${s.total || 0} pts]</option>`
+          ).join("");
+          if (prevOld && scoredSquads.some(s => s.id === prevOld)) oldSel.value = prevOld;
+          loadOldSquadIntoEditor();
+        }
+      }
     }
 
-    function loadFinishedSquadIntoCalc() {
-      const id = document.getElementById("skSquadSelect").value;
-      const sq = state.squads[id];
-      if (!sq) return;
+    function loadDualSquadIntoCol(side) {
+      const sel = document.getElementById(`skSelect${side}`);
+      const fieldsWrap = document.getElementById(`skColFields${side}`);
+      if (!sel || !fieldsWrap) return;
+
+      // Prevent selecting the exact same squad in both columns
+      if (side === "A") {
+        const selB = document.getElementById("skSelectB");
+        const unscoredFinished = Object.values(state.squads || {}).filter(s => s.status === "Finished");
+        const prevB = selB.value;
+        selB.innerHTML = `<option value="">— None / Empty Lane —</option>` +
+          unscoredFinished
+            .filter(s => !sel.value || s.id !== sel.value)
+            .map(s => `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)}${s.lastLane ? " (" + s.lastLane + ")" : ""}</option>`)
+            .join("");
+        if (prevB && prevB !== sel.value && unscoredFinished.some(s => s.id === prevB)) selB.value = prevB;
+      }
+
+      const id = sel.value;
+      const sq = id ? state.squads[id] : null;
+      if (!sq) {
+        fieldsWrap.style.opacity = "0.45";
+        fieldsWrap.style.pointerEvents = "none";
+        return;
+      }
+      fieldsWrap.style.opacity = "1";
+      fieldsWrap.style.pointerEvents = "auto";
+
       const raw = sq.rawInputs || {};
-      document.getElementById("skZ1Correct").value = raw.z1Correct || 0;
-      document.getElementById("skZ1Wrong").value = raw.z1Wrong || 0;
-      document.getElementById("skZ1Steal").value = raw.z1Steal || 0;
-      document.getElementById("skZ2Sec").value = raw.z2Sec || 0;
-      document.getElementById("skZ2Faults").value = raw.z2Faults || 0;
-      document.getElementById("skZ2Done").checked = raw.z2Done !== false;
-      document.getElementById("skZ2First").checked = !!raw.z2First;
-      document.getElementById("skZ3Sec").value = raw.z3Sec || 0;
-      document.getElementById("skZ3Digits").value = raw.z3Digits || 0;
-      document.getElementById("skZ3Wrong").value = raw.z3Wrong || 0;
-      document.getElementById("skZ3Unlocked").checked = !!raw.z3Unlocked;
-      document.getElementById("skZ3First").checked = !!raw.z3First;
-      document.getElementById("skMatchWin").value = String(raw.matchWin || 0);
-      document.getElementById("skSunsetZone").value = raw.sunsetZone || "none";
-      recalcScorePreview();
+      document.getElementById(`sk${side}_Z1Correct`).value = raw.z1Correct || 0;
+      document.getElementById(`sk${side}_Z1Wrong`).value = raw.z1Wrong || 0;
+      document.getElementById(`sk${side}_Z1Steal`).value = raw.z1Steal || 0;
+      document.getElementById(`sk${side}_Z2Sec`).value = raw.z2Sec || 0;
+      document.getElementById(`sk${side}_Z2Faults`).value = raw.z2Faults || 0;
+      document.getElementById(`sk${side}_Z2Done`).checked = raw.z2Done !== false;
+      document.getElementById(`sk${side}_Z2First`).checked = !!raw.z2First;
+      document.getElementById(`sk${side}_Z3Sec`).value = raw.z3Sec || 0;
+      document.getElementById(`sk${side}_Z3Digits`).value = raw.z3Digits || 0;
+      document.getElementById(`sk${side}_Z3Wrong`).value = raw.z3Wrong || 0;
+      document.getElementById(`sk${side}_Z3Unlocked`).checked = !!raw.z3Unlocked;
+      document.getElementById(`sk${side}_Z3First`).checked = !!raw.z3First;
+      document.getElementById(`sk${side}_MatchWin`).value = String(raw.matchWin || 0);
+      document.getElementById(`sk${side}_SunsetZone`).value = raw.sunsetZone || "none";
+      recalcDualPreview(side);
     }
 
-    function computeAutoScores() {
-      const z1Correct = Math.max(0, parseInt(document.getElementById("skZ1Correct").value || "0", 10));
-      const z1Wrong = Math.max(0, parseInt(document.getElementById("skZ1Wrong").value || "0", 10));
-      const z1Steal = Math.max(0, parseInt(document.getElementById("skZ1Steal").value || "0", 10));
+    function handleMutualExclusiveCheck(side, key) {
+      const other = side === "A" ? "B" : "A";
+      const meEl = document.getElementById(`sk${side}_${key}`);
+      const otherEl = document.getElementById(`sk${other}_${key}`);
+      if (meEl && meEl.checked && otherEl && otherEl.checked) {
+        otherEl.checked = false;
+        recalcDualPreview(other);
+      }
+      recalcDualPreview(side);
+    }
 
-      const z2Sec = Math.max(0, parseInt(document.getElementById("skZ2Sec").value || "0", 10));
-      const z2Faults = Math.max(0, parseInt(document.getElementById("skZ2Faults").value || "0", 10));
-      const z2Done = document.getElementById("skZ2Done").checked;
-      const z2First = document.getElementById("skZ2First").checked;
+    function handleMutualExclusiveWin(side) {
+      const other = side === "A" ? "B" : "A";
+      const meVal = document.getElementById(`sk${side}_MatchWin`).value;
+      const otherEl = document.getElementById(`sk${other}_MatchWin`);
+      if (meVal === "25" && otherEl && otherEl.value === "25") {
+        otherEl.value = "0";
+        recalcDualPreview(other);
+      }
+      recalcDualPreview(side);
+    }
 
-      const z3Sec = Math.max(0, parseInt(document.getElementById("skZ3Sec").value || "0", 10));
-      const z3Digits = Math.max(0, parseInt(document.getElementById("skZ3Digits").value || "0", 10));
-      const z3Wrong = Math.max(0, parseInt(document.getElementById("skZ3Wrong").value || "0", 10));
-      const z3Unlocked = document.getElementById("skZ3Unlocked").checked;
-      const z3First = document.getElementById("skZ3First").checked;
+    function readScoreInputsByPrefix(prefix) {
+      const z1Correct = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Correct`).value || "0", 10));
+      const z1Wrong = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Wrong`).value || "0", 10));
+      const z1Steal = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Steal`).value || "0", 10));
 
-      const matchWin = parseInt(document.getElementById("skMatchWin").value || "0", 10);
-      const sunsetZone = document.getElementById("skSunsetZone").value;
+      const z2Sec = Math.max(0, parseInt(document.getElementById(`${prefix}_Z2Sec`).value || "0", 10));
+      const z2Faults = Math.max(0, parseInt(document.getElementById(`${prefix}_Z2Faults`).value || "0", 10));
+      const z2Done = document.getElementById(`${prefix}_Z2Done`).checked;
+      const z2First = document.getElementById(`${prefix}_Z2First`).checked;
 
-      // Exact IEEE GUC Winter Showdown formulas
+      const z3Sec = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Sec`).value || "0", 10));
+      const z3Digits = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Digits`).value || "0", 10));
+      const z3Wrong = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Wrong`).value || "0", 10));
+      const z3Unlocked = document.getElementById(`${prefix}_Z3Unlocked`).checked;
+      const z3First = document.getElementById(`${prefix}_Z3First`).checked;
+
+      const matchWin = parseInt(document.getElementById(`${prefix}_MatchWin`).value || "0", 10);
+      const sunsetZone = document.getElementById(`${prefix}_SunsetZone`).value;
+
       let z1 = (z1Correct * 15) - (z1Wrong * 5) + (z1Steal * 10);
 
       const z2EffSec = z2Sec + (z2Faults * 2);
@@ -2342,19 +3888,86 @@
       };
     }
 
-    function recalcScorePreview() {
-      const res = computeAutoScores();
-      document.getElementById("calcBreakdownText").textContent =
-        `Z1: ${res.z1} pts · Z2: ${res.z2} pts · Z3: ${res.z3} pts · Bonus: ${res.bonus} pts`;
-      document.getElementById("calcGrandTotal").textContent = res.total;
+    function recalcDualPreview(side) {
+      const res = readScoreInputsByPrefix(`sk${side}`);
+      document.getElementById(`sk${side}_Breakdown`).textContent =
+        `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`;
+      document.getElementById(`sk${side}_Total`).textContent = res.total;
     }
 
-    async function submitCalculatedScore() {
-      const id = document.getElementById("skSquadSelect").value;
-      const sq = state.squads[id];
+    async function submitDualCalculatedScores() {
+      const idA = document.getElementById("skSelectA").value;
+      const idB = document.getElementById("skSelectB").value;
+      const targets = [
+        { id: idA, prefix: "skA" },
+        { id: idB, prefix: "skB" }
+      ].filter(t => t.id && state.squads[t.id]);
+
+      if (!targets.length) {
+        showToast("⚠️ Select at least one finished squad to score.");
+        return;
+      }
+
+      const savedSummaries = [];
+      for (const t of targets) {
+        const sq = state.squads[t.id];
+        const calc = readScoreInputsByPrefix(t.prefix);
+        const patch = {
+          z1: calc.z1,
+          z2: calc.z2,
+          z3: calc.z3,
+          bonus: calc.bonus,
+          total: calc.total,
+          rawInputs: calc.rawInputs,
+          status: "Scored"
+        };
+        Object.assign(sq, patch);
+        savedSummaries.push(`${sq.name} (${calc.total} pts)`);
+        if (firebaseReady && db) {
+          await db.ref("squads/" + sq.id).update(patch);
+        }
+      }
+
+      saveLocalState();
+      refreshAllViews();
+      showToast(`🏆 Published: ${savedSummaries.join(" & ")}!`);
+    }
+
+    function loadOldSquadIntoEditor() {
+      const id = document.getElementById("skOldSelect").value;
+      const sq = id ? state.squads[id] : null;
+      if (!sq) return;
+      const raw = sq.rawInputs || {};
+      document.getElementById("skOld_Z1Correct").value = raw.z1Correct || 0;
+      document.getElementById("skOld_Z1Wrong").value = raw.z1Wrong || 0;
+      document.getElementById("skOld_Z1Steal").value = raw.z1Steal || 0;
+      document.getElementById("skOld_Z2Sec").value = raw.z2Sec || 0;
+      document.getElementById("skOld_Z2Faults").value = raw.z2Faults || 0;
+      document.getElementById("skOld_Z2Done").checked = raw.z2Done !== false;
+      document.getElementById("skOld_Z2First").checked = !!raw.z2First;
+      document.getElementById("skOld_Z3Sec").value = raw.z3Sec || 0;
+      document.getElementById("skOld_Z3Digits").value = raw.z3Digits || 0;
+      document.getElementById("skOld_Z3Wrong").value = raw.z3Wrong || 0;
+      document.getElementById("skOld_Z3Unlocked").checked = !!raw.z3Unlocked;
+      document.getElementById("skOld_Z3First").checked = !!raw.z3First;
+      document.getElementById("skOld_MatchWin").value = String(raw.matchWin || 0);
+      document.getElementById("skOld_SunsetZone").value = raw.sunsetZone || "none";
+      recalcOldPreview();
+    }
+
+    function recalcOldPreview() {
+      const res = readScoreInputsByPrefix("skOld");
+      document.getElementById("skOld_Breakdown").textContent =
+        `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`;
+      document.getElementById("skOld_Total").textContent = res.total;
+    }
+
+    async function submitEditedOldScore() {
+      const id = document.getElementById("skOldSelect").value;
+      const sq = id ? state.squads[id] : null;
       if (!sq) return;
 
-      const calc = computeAutoScores();
+      const calc = readScoreInputsByPrefix("skOld");
       const patch = {
         z1: calc.z1,
         z2: calc.z2,
@@ -2364,19 +3977,18 @@
         rawInputs: calc.rawInputs,
         status: "Scored"
       };
-
       Object.assign(sq, patch);
       saveLocalState();
       refreshAllViews();
-
       if (firebaseReady && db) {
-        await db.ref("squads/" + id).update(patch);
+        await db.ref("squads/" + sq.id).update(patch);
       }
-      showToast(`🏆 Published ${sq.name}: ${calc.total} pts!`);
+      showToast(`💾 Updated score for ${sq.name}: ${calc.total} pts!`);
+      toggleScorekeeperMode(false);
     }
 
     /* ==========================================================================
-       12. ADMIN FIREBASE & BACKUP UTILITIES
+       13. ADMIN FIREBASE & BACKUP UTILITIES
        ========================================================================== */
     function saveAdminFirebaseConfig() {
       const raw = document.getElementById("adminFirebaseJson").value.trim();

@@ -11,6 +11,12 @@
     },
     "timer": {
       ".write": "auth != null && auth.provider != 'anonymous'"
+    },
+    "zone1": {
+      ".write": "auth != null && auth.provider != 'anonymous'",
+      "buzzer": {
+        ".write": "auth != null"
+      }
     }
   }
 }
