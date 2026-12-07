@@ -3,493 +3,777 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WINTER SHOWDOWN — IEEE GUC</title>
+  <title>WINTER SHOWDOWN — IEEE GUC | Dec 16–17, 2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
-  <!-- Firebase Compat SDKs for zero-build GitHub Pages hosting -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 </head>
 <body>
-  <canvas id="snow-canvas"></canvas>
+  <!-- TOP LIVE TICKER -->
+  <div class="ticker-bar">
+    <span class="ticker-badge">❄️ LIVE @ SOCIAL HUB</span>
+    <div class="ticker-track">
+      <span id="tickerText">WINTER SHOWDOWN — IEEE GUC • Wed Dec 16 (Qualifiers 3:30–8:00 PM) &amp; Thu Dec 17 (Top 4 Finals 3:30–5:00 PM) • Strictly 3-Player Squads (Solos &amp; Duos Auto-Paired)!</span>
+    </div>
+    <button id="connectionPill" class="conn-pill offline" type="button" title="Click to configure Firebase Realtime Database">
+      <span class="dot"></span>
+      <span id="connectionLabel">Local Demo Mode (Click to Link Firebase)</span>
+    </button>
+  </div>
 
-  <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-badge">❄</div>
-        <div>
-          <div class="brand-title" id="ui-event-title">WINTER SHOWDOWN — IEEE GUC</div>
-          <div class="brand-sub">
-            <span class="sync-dot" id="sync-dot"></span>
-            <span id="sync-label">Connecting to Arena...</span>
-            <span>•</span>
-            <span id="ui-venue">Social Hub (GUC Campus)</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="topbar-actions">
-        <button class="btn btn-secondary btn-sm" id="btn-theme-toggle" title="Toggle Light / Dark Mode">☀️ Light</button>
-        <button class="btn btn-secondary btn-sm" id="btn-stage-open" title="Open Full-Screen Stage Clock">🖥️ Stage Clock</button>
-        <button class="btn btn-primary btn-sm" id="btn-staff-login">🔐 Staff Login</button>
-        <button class="btn btn-danger btn-sm hidden" id="btn-staff-logout">Logout Staff</button>
-      </div>
-    </header>
-
-    <!-- Live Ticker -->
-    <div class="ticker-bar">
-      <span class="ticker-pill">LIVE</span>
-      <div class="ticker-track" id="ui-ticker">
-        WINTER SHOWDOWN AT SOCIAL HUB • Register your 3-player squad now! Top 4 qualify for Thursday Finals.
+  <!-- HEADER & ROLE SWITCHER -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo">IEEE<span>GUC</span></div>
+      <div>
+        <h1>WINTER SHOWDOWN <span class="year-pill">DEC 16–17, 2026</span></h1>
+        <p class="subtitle">120-Second 3-Zone 1v1 Campus Gauntlet • Social Hub Arena • Free Open Entry</p>
       </div>
     </div>
 
-    <!-- Live Arena Status Strip -->
-    <section class="arena-strip">
-      <div class="lane-box">
-        <span class="lane-tag">Lane A • Challenger</span>
-        <span class="lane-squad" id="strip-lane-a">Waiting for Squad</span>
-      </div>
-      <div class="clock-box">
-        <div class="clock-meta" id="strip-match-label">MATCH #1 • READY</div>
-        <div class="clock-time" id="strip-clock">02:00</div>
-        <div class="clock-meta" id="strip-sunset">Sunset 2x: None</div>
-      </div>
-      <div class="lane-box right">
-        <span class="lane-tag">Lane B • Challenger</span>
-        <span class="lane-squad" id="strip-lane-b">Waiting for Squad</span>
-      </div>
-    </section>
-
-    <!-- Navigation Tabs (Staff tabs stay hidden until PIN login) -->
-    <nav class="nav-tabs" id="nav-tabs">
-      <button class="tab-btn active" data-tab="tab-register">🎟️ Register / My Pass</button>
-      <button class="tab-btn" data-tab="tab-leaderboard">🏆 Leaderboard</button>
-      <button class="tab-btn" data-tab="tab-schedule">📅 Schedule & Bracket</button>
-      <button class="tab-btn staff-tab staff-only hidden" data-tab="tab-marshal">📋 Queue Marshal</button>
-      <button class="tab-btn staff-tab staff-only hidden" data-tab="tab-arena">⏱️ Arena & Buzzer</button>
-      <button class="tab-btn staff-tab staff-only hidden" data-tab="tab-scorer">🎯 3-Zone Scorekeeper</button>
-      <button class="tab-btn staff-tab admin-only hidden" data-tab="tab-admin">⚙️ Admin & Bracket</button>
+    <nav class="main-nav" aria-label="Primary Views">
+      <button class="nav-btn active" data-view="publicView" type="button">🎟️ Attendee &amp; Live Arena</button>
+      <button class="nav-btn" data-view="buzzerView" type="button">🔔 Live 1v1 Buzzer</button>
+      <button class="nav-btn" data-view="staffView" type="button">🛡️ Staff Command Center</button>
     </nav>
+  </header>
 
-    <!-- TAB 1: PUBLIC REGISTRATION & PERSISTENT SQUAD PASS -->
-    <main id="tab-register" class="tab-panel">
-      <!-- Active Digital Squad Pass (Shown when registered or waiting in matchmaking) -->
-      <section id="my-pass-container" class="card hidden"></section>
-
-      <!-- Registration Card -->
-      <section class="card" id="registration-card">
-        <div class="card-header">
-          <h2 class="card-title">⚡ Squad Registration</h2>
-          <span class="muted">Free Entry • 120s 3-Zone Gauntlet</span>
-        </div>
-
-        <div class="mode-selector" id="reg-mode-selector">
-          <div class="mode-pill active" data-mode="trio">👥 Full Trio (3)</div>
-          <div class="mode-pill" data-mode="duo">🤝 Duo (2 + Auto-Pair)</div>
-          <div class="mode-pill" data-mode="solo">🙋 Solo (Auto-Pair)</div>
-        </div>
-
-        <form id="reg-form">
-          <div class="form-group" id="group-squad-name">
-            <label for="reg-squad-name">Squad Name</label>
-            <input type="text" id="reg-squad-name" placeholder="e.g. Frostbite Engineers" maxlength="32" />
-          </div>
-
-          <div class="grid-3">
-            <div class="form-group">
-              <label for="reg-p1" id="lbl-p1">Player 1 (Zone 1 • Buzzer)</label>
-              <input type="text" id="reg-p1" placeholder="Full Name" required />
-            </div>
-            <div class="form-group" id="group-p2">
-              <label for="reg-p2">Player 2 (Zone 2 • Agility)</label>
-              <input type="text" id="reg-p2" placeholder="Full Name" />
-            </div>
-            <div class="form-group" id="group-p3">
-              <label for="reg-p3">Player 3 (Zone 3 • Vault)</label>
-              <input type="text" id="reg-p3" placeholder="Full Name" />
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="form-group">
-              <label for="reg-contact">WhatsApp / Phone Number</label>
-              <input type="tel" id="reg-contact" placeholder="010xxxxxxxx" required />
-            </div>
-            <div class="form-group">
-              <label for="reg-powerup">Booth / Sponsor Power-Up Token</label>
-              <select id="reg-powerup">
-                <option value="None">None (Standard Run)</option>
-                <option value="Booth +10s">Booth +10s Bonus Token</option>
-                <option value="Sponsor Freeze +10s">Sponsor Freeze +10s Token</option>
-              </select>
-            </div>
-          </div>
-
-          <button type="submit" class="btn btn-primary btn-block">🚀 Register & Get Squad Pass</button>
-        </form>
-
-        <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-          <span class="muted">Already registered on another phone?</span>
-          <input type="text" id="lookup-squad-id" placeholder="Enter Squad ID (e.g. SQ-101)" style="max-width: 210px; padding: 7px 10px;" />
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-load-pass">Load Squad Pass</button>
-        </div>
-      </section>
-    </main>
-
-    <!-- TAB 2: LIVE LEADERBOARD -->
-    <section id="tab-leaderboard" class="tab-panel hidden">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">🏆 Live Qualifying Standings</h2>
-          <span class="muted">Top 4 Squads Qualify for Thursday Finals</span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th>Squad</th>
-                <th>Z1</th>
-                <th>Z2</th>
-                <th>Z3</th>
-                <th>Bonus</th>
-                <th>Total</th>
-                <th>Tiebreak</th>
-              </tr>
-            </thead>
-            <tbody id="leaderboard-body">
-              <tr><td colspan="8" class="muted">No scored matches yet.</td></tr>
-            </tbody>
-          </table>
+  <!-- SYNCHRONIZED ARENA BANNER (VISIBLE ON ALL DEVICES) -->
+  <section class="arena-hero">
+    <div class="arena-matchup">
+      <div class="side-card side-a">
+        <span class="side-tag">LANE A • TEAM A</span>
+        <h2 id="heroTeamAName">Awaiting Squad A</h2>
+        <p id="heroTeamAMembers" class="muted">Z1 Reflex • Z2 Runner • Z3 Decoder</p>
+        <div class="side-meta">
+          <span id="heroTeamAPower" class="chip">No Power-Up</span>
+          <span id="heroTeamAScore" class="live-pts">0 pts</span>
         </div>
       </div>
-    </section>
 
-    <!-- TAB 3: SCHEDULE & FINALS BRACKET -->
-    <section id="tab-schedule" class="tab-panel hidden">
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-header">
-            <h2 class="card-title">📅 Event Schedule</h2>
-            <span class="muted">Dec 16–17 • Social Hub</span>
-          </div>
-          <div id="timeline-list"></div>
+      <div class="clock-box">
+        <div class="clock-status-row">
+          <span id="arenaMatchLabel" class="match-pill">QUALIFIER MATCH #1</span>
+          <span id="sunsetBadge" class="sunset-pill hidden">🌅 SUNSET 2X: ZONE 1</span>
         </div>
+        <div id="masterClock" class="master-clock">02:00.0</div>
+        <div id="clockStateText" class="clock-state">READY • 120 SECONDS</div>
+        <div class="zone-mini-legend">
+          <span>⚡ Z1: Buzzer Blitz</span>
+          <span>🏃 Z2: Agility Sprint</span>
+          <span>🔐 Z3: IEEE Vault</span>
+        </div>
+      </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h2 class="card-title">👑 Top 4 Finals Bracket</h2>
-            <span class="muted">Thu Dec 17 • 3:30 PM</span>
+      <div class="side-card side-b">
+        <span class="side-tag">LANE B • TEAM B</span>
+        <h2 id="heroTeamBName">Awaiting Squad B</h2>
+        <p id="heroTeamBMembers" class="muted">Z1 Reflex • Z2 Runner • Z3 Decoder</p>
+        <div class="side-meta">
+          <span id="heroTeamBPower" class="chip">No Power-Up</span>
+          <span id="heroTeamBScore" class="live-pts">0 pts</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- =========================================================
+         VIEW 1: PUBLIC ATTENDEE PORTAL, QUEUE, LEADERBOARD & FINALS
+         ========================================================= -->
+    <section id="publicView" class="view-section active">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="tabRegister" type="button">1. Squad Registration (Max 3)</button>
+        <button class="subtab-btn" data-subtab="tabQueue" type="button">2. Live Queue &amp; Matchmaking Pool</button>
+        <button class="subtab-btn" data-subtab="tabLeaderboard" type="button">3. Live Leaderboard &amp; Top 4 Bracket</button>
+        <button class="subtab-btn" data-subtab="tabRules" type="button">4. Zone Rules &amp; Dec 16–17 Schedule</button>
+      </div>
+
+      <!-- SUBTAB: REGISTRATION -->
+      <div id="tabRegister" class="subtab-panel active">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>❄️ Register for Winter Showdown</h3>
+              <span class="badge-info">Max 3 Players / Squad</span>
+            </div>
+            <p class="help-text">
+              Register as a complete <strong>Trio (3 players)</strong>, or register as a <strong>Duo (2)</strong> or <strong>Solo (1)</strong> — our matchmaking engine automatically pairs Solos &amp; Duos into complete 3-player Trios!
+            </p>
+
+            <form id="registrationForm" class="stack-form">
+              <div class="form-row">
+                <label>Entry Size (Strictly Up to 3 Players)
+                  <select id="regSize" required>
+                    <option value="3" selected>Complete Trio (3 Players — Immediate Squad)</option>
+                    <option value="2">Duo (2 Players — Auto-Paired with 1 Solo)</option>
+                    <option value="1">Solo (1 Player — Auto-Paired into a Trio)</option>
+                  </select>
+                </label>
+
+                <label>Registration Mode
+                  <select id="regChannel" required>
+                    <option value="Pre-Registered">Pre-Registration (Online / Booth QR — Check-In on Wed Dec 16)</option>
+                    <option value="Walk-In">On-Site Walk-In at Social Hub Desk</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="form-row">
+                <label id="squadNameWrap">Squad Name (Required for Trios / Preferred Name)
+                  <input type="text" id="regSquadName" placeholder="e.g., Circuit Breakers" maxlength="32" />
+                </label>
+                <label>WhatsApp / Mobile Number (For Live Callouts)
+                  <input type="tel" id="regContact" placeholder="e.g., 010XXXXXXXX" required />
+                </label>
+              </div>
+
+              <!-- PLAYER 1 (ALWAYS VISIBLE) -->
+              <div class="player-box" id="player1Box">
+                <div class="player-box-title">
+                  <span>Player 1 — ⚡ Zone 1: Reflex Specialist (Buzzer Blitz)</span>
+                  <span class="req-tag">Required</span>
+                </div>
+                <div class="form-row-3">
+                  <input type="text" id="p1Name" placeholder="Full Name" required />
+                  <input type="text" id="p1GucId" placeholder="GUC ID (e.g. 64-12345)" required />
+                  <input type="text" id="p1Major" placeholder="Faculty / Semester" />
+                </div>
+              </div>
+
+              <!-- PLAYER 2 (VISIBLE FOR DUO & TRIO) -->
+              <div class="player-box" id="player2Box">
+                <div class="player-box-title">
+                  <span>Player 2 — 🏃 Zone 2: Agility Runner (Agility Sprint)</span>
+                  <span class="req-tag">Duo / Trio</span>
+                </div>
+                <div class="form-row-3">
+                  <input type="text" id="p2Name" placeholder="Full Name" />
+                  <input type="text" id="p2GucId" placeholder="GUC ID (e.g. 67-54321)" />
+                  <input type="text" id="p2Major" placeholder="Faculty / Semester" />
+                </div>
+              </div>
+
+              <!-- PLAYER 3 (VISIBLE ONLY FOR TRIO — NO PLAYER 4!) -->
+              <div class="player-box" id="player3Box">
+                <div class="player-box-title">
+                  <span>Player 3 — 🔐 Zone 3: Vault Decoder (The IEEE Vault)</span>
+                  <span class="req-tag">Trio Only</span>
+                </div>
+                <div class="form-row-3">
+                  <input type="text" id="p3Name" placeholder="Full Name" />
+                  <input type="text" id="p3GucId" placeholder="GUC ID (e.g. 70-98765)" />
+                  <input type="text" id="p3Major" placeholder="Faculty / Semester" />
+                </div>
+              </div>
+
+              <label>Booth / Sponsor Token (Optional — Verified at Check-In)
+                <select id="regPowerUp">
+                  <option value="None">None (Standard Run)</option>
+                  <option value="Booth Head-Start Token (+10s Z3)">Booth Head-Start Token (+10s Zone 3 Bonus)</option>
+                  <option value="Sponsor Freeze Card (+15s Z3)">Sponsor Freeze Card (+15s Zone 3 Bonus)</option>
+                </select>
+              </label>
+
+              <button type="submit" class="btn btn-primary btn-lg">Submit Registration</button>
+            </form>
+            <div id="regFeedback" class="feedback-banner hidden"></div>
           </div>
-          <div id="bracket-view"></div>
 
-          <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
-            <h3 style="font-size: 0.92rem; margin-bottom: 8px;">⚡ 120-Second 3-Zone Rules</h3>
-            <ul class="muted" style="padding-left: 18px; display: grid; gap: 6px;">
-              <li><strong>Zone 1 (Buzzer Blitz):</strong> +15 pts correct, -5 pts wrong, +10 pts steal.</li>
-              <li><strong>Zone 2 (Agility Sprint):</strong> 60 pts base, +2s per cone fault, +15 first finish, +1 pt per 2s remaining.</li>
-              <li><strong>Zone 3 (The IEEE Vault):</strong> +15 pts/digit, +15 full 4-digit unlock, -5 wrong code, +15 first unlock, speed bonus.</li>
-              <li><strong>Match Win & Sunset 2x:</strong> +25 pts 1v1 win bonus; double points in active Sunset Zone.</li>
+          <div class="card">
+            <div class="card-header">
+              <h3>🔎 Check Squad Status &amp; Pass</h3>
+            </div>
+            <p class="help-text">Already registered via the QR link or paired from the Solo/Duo pool? Search your Squad Name, Squad ID, or GUC ID.</p>
+            <div class="search-bar">
+              <input type="text" id="publicSearchInput" placeholder="Search Squad Name, SQ-101, or GUC ID..." />
+              <button id="publicSearchBtn" class="btn btn-secondary" type="button">Find Squad</button>
+            </div>
+            <div id="publicSearchResults" class="search-results"></div>
+
+            <hr class="divider" />
+            <h4>How Squad Formation &amp; Check-In Works</h4>
+            <ul class="clean-list">
+              <li><strong>Maximum 3 Players per Squad:</strong> Each player takes 1 dedicated zone (Zone 1 Buzzer, Zone 2 Sprint, or Zone 3 Vault) during the 120-second round.</li>
+              <li><strong>Automatic Solo &amp; Duo Pairing:</strong> Registering alone (Solo) or with a friend (Duo) places you in the live Matchmaking Pool. As soon as <code>2 + 1</code> or <code>1 + 1 + 1</code> players match, the system creates a 3-player Trio automatically!</li>
+              <li><strong>Pre-Registered Check-In:</strong> If you registered online/at the Dec 13–15 booth, visit the Social Hub Check-In Desk on <strong>Wednesday, Dec 16</strong> to activate your squad into the live arena queue.</li>
             </ul>
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- TAB 4: STAFF — QUEUE MARSHAL -->
-    <section id="tab-marshal" class="tab-panel hidden">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">📋 Arena Queue Marshal</h2>
-          <span class="muted">Call squads On Deck / In Arena (triggers phone alert)</span>
-        </div>
-
-        <div class="grid-2" style="margin-bottom: 14px;">
-          <div class="form-group">
-            <label for="marshal-select-a">Assign Lane A</label>
-            <div style="display: flex; gap: 8px;">
-              <select id="marshal-select-a"></select>
-              <button class="btn btn-primary btn-sm" id="btn-assign-a">Set A</button>
+      <!-- SUBTAB: LIVE QUEUE & MATCHMAKING POOL -->
+      <div id="tabQueue" class="subtab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>📋 Checked-In Arena Queue (Ready to Play)</h3>
+              <span id="queueCountBadge" class="badge-info">0 Squads</span>
             </div>
+            <div id="publicQueueList" class="list-stack"></div>
           </div>
-          <div class="form-group">
-            <label for="marshal-select-b">Assign Lane B</label>
-            <div style="display: flex; gap: 8px;">
-              <select id="marshal-select-b"></select>
-              <button class="btn btn-primary btn-sm" id="btn-assign-b">Set B</button>
-            </div>
-          </div>
-        </div>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Squad & Members</th>
-                <th>Power-Up</th>
-                <th>Status</th>
-                <th>Quick Actions</th>
-              </tr>
-            </thead>
-            <tbody id="marshal-squads-body"></tbody>
-          </table>
+          <div class="card">
+            <div class="card-header">
+              <h3>🧩 Solo &amp; Duo Auto-Matchmaking Pool</h3>
+              <span id="poolCountBadge" class="badge-warn">0 Waiting</span>
+            </div>
+            <p class="help-text">Players waiting to be auto-paired into a 3-player Trio squad:</p>
+            <div id="publicPoolList" class="list-stack"></div>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">🤝 Solo / Duo Auto-Matchmaking Pool</h2>
-          <button class="btn btn-secondary btn-sm" id="btn-force-pair">Auto-Pair Available Players</button>
-        </div>
-        <div id="pool-list" class="muted">No solo/duo players waiting.</div>
-      </div>
-    </section>
-
-    <!-- TAB 5: STAFF — ARENA & BUZZER REFEREE TERMINAL -->
-    <section id="tab-arena" class="tab-panel hidden">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">⏱️ Master 120s Timer & Buzzer Lockout</h2>
-          <div style="display: flex; gap: 8px; align-items: center;">
-            <label for="arena-sunset-select" style="margin: 0;">Sunset 2x Zone:</label>
-            <select id="arena-sunset-select" style="width: auto; padding: 6px 10px;">
-              <option value="None">None (Standard)</option>
-              <option value="Z1">Zone 1 — Buzzer Blitz (2x)</option>
-              <option value="Z2">Zone 2 — Agility Sprint (2x)</option>
-              <option value="Z3">Zone 3 — IEEE Vault (2x)</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="text-align: center; padding: 14px 0;">
-          <div class="clock-time" id="ref-clock" style="font-size: 3.4rem;">02:00</div>
-          <div class="muted" id="ref-status-text">Timer Ready • Match #1</div>
-
-          <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 14px;">
-            <button class="btn btn-success" id="btn-timer-start">▶ Start 120s</button>
-            <button class="btn btn-warning" id="btn-timer-pause">⏸ Pause</button>
-            <button class="btn btn-secondary" id="btn-timer-reset">↺ Reset 2:00</button>
-            <button class="btn btn-primary" id="btn-next-match">Next Match #</button>
-          </div>
-        </div>
-
-        <hr style="border: 0; border-top: 1px solid var(--border); margin: 16px 0;" />
-
-        <div class="card-header">
-          <h3 class="card-title">🚨 Zone 1 Digital Buzzer Lockout</h3>
-          <button class="btn btn-secondary btn-sm" id="btn-buzzer-reset">Clear Lockout</button>
-        </div>
-        <div id="buzzer-banner" class="muted" style="text-align: center; font-weight: 700;">Ready — First tap locks out the opponent</div>
-        <div class="buzzer-grid">
-          <button class="buzzer-btn buzzer-a" id="btn-buzz-a">LANE A BUZZ</button>
-          <button class="buzzer-btn buzzer-b" id="btn-buzz-b">LANE B BUZZ</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 6: STAFF — SIMPLIFIED 3-ZONE SCOREKEEPER (UNSCORED SQUADS ONLY) -->
-    <section id="tab-scorer" class="tab-panel hidden">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">🎯 Automated 3-Zone Scorekeeper</h2>
-          <span class="muted">Showing unscored squads only</span>
-        </div>
-
-        <form id="score-form">
-          <div class="grid-3">
-            <div class="form-group">
-              <label for="sc-squad">Select Unscored Squad</label>
-              <select id="sc-squad" required></select>
-            </div>
-            <div class="form-group">
-              <label for="sc-match-num">Match #</label>
-              <input type="number" id="sc-match-num" min="1" value="1" required />
-            </div>
-            <div class="form-group">
-              <label for="sc-side">Arena Lane</label>
-              <select id="sc-side">
-                <option value="Lane A">Lane A</option>
-                <option value="Lane B">Lane B</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid-3">
-            <!-- Zone 1 -->
-            <div class="card" style="margin-bottom: 0; padding: 14px;">
-              <h3 style="font-size: 0.92rem; color: var(--accent); margin-bottom: 10px;">Zone 1 • Buzzer Blitz</h3>
-              <div class="form-group">
-                <label for="sc-z1-correct">Correct Answers (+15)</label>
-                <input type="number" id="sc-z1-correct" min="0" value="0" />
-              </div>
-              <div class="form-group">
-                <label for="sc-z1-wrong">Wrong Answers (-5)</label>
-                <input type="number" id="sc-z1-wrong" min="0" value="0" />
-              </div>
-              <div class="form-group">
-                <label for="sc-z1-steal">Steals (+10)</label>
-                <input type="number" id="sc-z1-steal" min="0" value="0" />
-              </div>
-            </div>
-
-            <!-- Zone 2 -->
-            <div class="card" style="margin-bottom: 0; padding: 14px;">
-              <h3 style="font-size: 0.92rem; color: var(--accent); margin-bottom: 10px;">Zone 2 • Agility Sprint</h3>
-              <div class="form-group">
-                <label for="sc-z2-done">Completed Relay?</label>
-                <select id="sc-z2-done">
-                  <option value="Yes">Yes (+60 Base)</option>
-                  <option value="No">No (DNF — 0 pts)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="sc-z2-sec">Raw Time (sec)</label>
-                <input type="number" id="sc-z2-sec" min="1" max="120" value="45" />
-              </div>
-              <div class="form-group">
-                <label for="sc-z2-faults">Cone Faults (+2s each)</label>
-                <input type="number" id="sc-z2-faults" min="0" value="0" />
-              </div>
-              <div class="form-group">
-                <label for="sc-z2-first">1st in Zone 2? (+15)</label>
-                <select id="sc-z2-first">
-                  <option value="No">No</option>
-                  <option value="Yes">Yes (+15)</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Zone 3 -->
-            <div class="card" style="margin-bottom: 0; padding: 14px;">
-              <h3 style="font-size: 0.92rem; color: var(--accent); margin-bottom: 10px;">Zone 3 • IEEE Vault</h3>
-              <div class="form-group">
-                <label for="sc-z3-digits">Digits Solved (0–4)</label>
-                <input type="number" id="sc-z3-digits" min="0" max="4" value="4" />
-              </div>
-              <div class="form-group">
-                <label for="sc-z3-wrong">Wrong Attempts (-5)</label>
-                <input type="number" id="sc-z3-wrong" min="0" value="0" />
-              </div>
-              <div class="form-group">
-                <label for="sc-z3-sec">Finish Time (sec)</label>
-                <input type="number" id="sc-z3-sec" min="1" max="120" value="60" />
-              </div>
-              <div class="form-group">
-                <label for="sc-z3-first">1st Unlock? (+15)</label>
-                <select id="sc-z3-first">
-                  <option value="No">No</option>
-                  <option value="Yes">Yes (+15)</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid-2" style="margin-top: 12px;">
-            <div class="form-group">
-              <label for="sc-win">1v1 Match Winner Bonus (+25)</label>
-              <select id="sc-win">
-                <option value="No">No (0 pts)</option>
-                <option value="Yes">Yes — Won 1v1 (+25 pts)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="sc-sunset">Active Sunset 2x Zone</label>
-              <select id="sc-sunset">
-                <option value="None">None</option>
-                <option value="Z1">Zone 1 (2x)</option>
-                <option value="Z2">Zone 2 (2x)</option>
-                <option value="Z3">Zone 3 (2x)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="score-preview">
-            <div><span class="muted">Zone 1</span><div class="score-preview-val" id="prev-z1">0</div></div>
-            <div><span class="muted">Zone 2</span><div class="score-preview-val" id="prev-z2">0</div></div>
-            <div><span class="muted">Zone 3</span><div class="score-preview-val" id="prev-z3">0</div></div>
-            <div><span class="muted">Grand Total</span><div class="score-preview-val" id="prev-total" style="color: var(--success);">0</div></div>
-          </div>
-
-          <button type="submit" class="btn btn-success btn-block">✅ Submit Official Scorecard</button>
-        </form>
-      </div>
-    </section>
-
-    <!-- TAB 7: ADMIN & BRACKET -->
-    <section id="tab-admin" class="tab-panel hidden">
-      <div class="grid-2">
-        <div class="card">
+      <!-- SUBTAB: LEADERBOARD & TOP 4 BRACKET -->
+      <div id="tabLeaderboard" class="subtab-panel">
+        <div class="card mb-20">
           <div class="card-header">
-            <h2 class="card-title">⚙️ Live Event Config</h2>
-            <button class="btn btn-secondary btn-sm" id="btn-export-csv">📥 Export CSV</button>
+            <h3>🏆 Thursday Dec 17 — Top 4 Sudden-Death Finals Bracket</h3>
+            <span class="badge-gold">3:30 PM – 5:00 PM (5:15 PM Cutoff)</span>
           </div>
-          <div class="form-group">
-            <label for="cfg-ticker">Live Ticker Message</label>
-            <input type="text" id="cfg-ticker" />
+          <div class="bracket-grid">
+            <div class="bracket-col">
+              <h4>Semifinal 1 (Seed #1 vs Seed #4)</h4>
+              <div class="bracket-match">
+                <div class="b-slot"><span class="seed">#1</span> <span id="b_SF1_A_name">TBD (Top Qualifier)</span> <strong id="b_SF1_A_score">0</strong></div>
+                <div class="b-slot"><span class="seed">#4</span> <span id="b_SF1_B_name">TBD (4th Qualifier)</span> <strong id="b_SF1_B_score">0</strong></div>
+              </div>
+            </div>
+            <div class="bracket-col">
+              <h4>Semifinal 2 (Seed #2 vs Seed #3)</h4>
+              <div class="bracket-match">
+                <div class="b-slot"><span class="seed">#2</span> <span id="b_SF2_A_name">TBD (2nd Qualifier)</span> <strong id="b_SF2_A_score">0</strong></div>
+                <div class="b-slot"><span class="seed">#3</span> <span id="b_SF2_B_name">TBD (3rd Qualifier)</span> <strong id="b_SF2_B_score">0</strong></div>
+              </div>
+            </div>
+            <div class="bracket-col">
+              <h4>👑 Championship Grand Final</h4>
+              <div class="bracket-match final-box">
+                <div class="b-slot"><span class="seed">SF1</span> <span id="b_FINAL_A_name">SF1 Winner</span> <strong id="b_FINAL_A_score">0</strong></div>
+                <div class="b-slot"><span class="seed">SF2</span> <span id="b_FINAL_B_name">SF2 Winner</span> <strong id="b_FINAL_B_score">0</strong></div>
+              </div>
+              <div id="championBanner" class="champion-banner hidden">🥇 WINTER SHOWDOWN CHAMPION: <span id="championName">—</span></div>
+            </div>
           </div>
-          <div class="form-group">
-            <label for="cfg-reg-open">Public Registration</label>
-            <select id="cfg-reg-open">
-              <option value="true">Open</option>
-              <option value="false">Closed</option>
-            </select>
-          </div>
-          <button class="btn btn-primary btn-block" id="btn-save-config">Save Live Settings</button>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">👑 Top 4 Finals Bracket Control</h2>
+            <h3>📊 Live Qualifying Standings (Top 4 Advance to Thu Dec 17 Finals)</h3>
+            <span id="rankedCountBadge" class="badge-info">0 Scored Squads</span>
           </div>
-          <div id="admin-finale-editor"></div>
-          <button class="btn btn-primary btn-block" id="btn-save-finale" style="margin-top: 10px;">Update Finals Bracket</button>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Squad</th>
+                  <th>3-Player Roster</th>
+                  <th>Z1 Buzzer</th>
+                  <th>Z2 Agility</th>
+                  <th>Z3 Vault</th>
+                  <th>Win Bonus</th>
+                  <th>Total Pts</th>
+                  <th>Tiebreak Time</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboardBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">📅 Timeline Status Control</h2>
+      <!-- SUBTAB: RULES & SCHEDULE -->
+      <div id="tabRules" class="subtab-panel">
+        <div class="grid-3 mb-20">
+          <div class="card zone-card">
+            <span class="zone-num">ZONE 1 • PLAYER 1</span>
+            <h3>⚡ Buzzer Blitz</h3>
+            <p>1v1 rapid-fire 10-question duel on synchronized digital buzzers (pop culture, audio clips, campus trivia, logic riddles).</p>
+            <ul class="clean-list">
+              <li><strong>+15 pts</strong> per correct buzz</li>
+              <li><strong>-5 pts</strong> per wrong buzz</li>
+              <li><strong>+10 pts</strong> opponent steal</li>
+              <li><strong>2x Multiplier</strong> during Sunset Zone Hour</li>
+            </ul>
+          </div>
+          <div class="card zone-card">
+            <span class="zone-num">ZONE 2 • PLAYER 2</span>
+            <h3>🏃 Agility &amp; Precision Sprint</h3>
+            <p>Parallel 7m taped lanes: 5-cone slalom weave, 3-ball target bucket drop, and 6-cup pyramid stack &amp; collapse.</p>
+            <ul class="clean-list">
+              <li><strong>+60 pts</strong> completion base</li>
+              <li><strong>+1 pt</strong> per 2s remaining (<strong>-2s</strong> per cone fault)</li>
+              <li><strong>+15 pts</strong> First-Finish race winner bonus</li>
+              <li><strong>2x Multiplier</strong> during Sunset Zone Hour</li>
+            </ul>
+          </div>
+          <div class="card zone-card">
+            <span class="zone-num">ZONE 3 • PLAYER 3</span>
+            <h3>🔐 The IEEE Vault</h3>
+            <p>Side-by-side 1v1 stations separated by a divider using 40 non-repeating 4-step cipher mission cards.</p>
+            <ul class="clean-list">
+              <li><strong>+15 pts</strong> per solved digit (up to 4 digits)</li>
+              <li><strong>+15 pts</strong> full 4-digit unlock bonus (<strong>-5 pts</strong> wrong guess)</li>
+              <li><strong>+1 pt</strong> per 2s remaining + <strong>+15 pts</strong> First-Unlock bonus</li>
+              <li><strong>2x Multiplier</strong> during Sunset Zone Hour</li>
+            </ul>
+          </div>
         </div>
-        <div id="admin-timeline-editor"></div>
+
+        <div class="card">
+          <h3>📅 Official Event Schedule (Social Hub, GUC)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>Time Window</th>
+                  <th>Phase</th>
+                  <th>Operational Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Sun Dec 13 – Tue Dec 15</strong></td>
+                  <td>Normal Hours</td>
+                  <td>Social Hub Promo Booth</td>
+                  <td>10-second buzzer teaser challenge, QR squad registration, and Booth Head-Start / Sponsor Freeze tokens.</td>
+                </tr>
+                <tr>
+                  <td><strong>Wed Dec 16, 2026</strong></td>
+                  <td>3:15 PM – 3:30 PM</td>
+                  <td>Doors Open &amp; Check-In</td>
+                  <td>Pre-registered trio check-in + on-site walk-in trio/duo/solo registration &amp; auto-pairing.</td>
+                </tr>
+                <tr>
+                  <td><strong>Wed Dec 16, 2026</strong></td>
+                  <td>3:30 PM – 6:30 PM</td>
+                  <td>Open Qualifying Rounds</td>
+                  <td>Simultaneous 120-second 3-zone 1v1 matches (+25 pt Trio Match Win Bonus).</td>
+                </tr>
+                <tr>
+                  <td><strong>Wed Dec 16, 2026</strong></td>
+                  <td>6:30 PM – 7:30 PM</td>
+                  <td>Sunset 2x Bonus Hour</td>
+                  <td>Double points active on the featured Sunset Zone before Day 1 wrap-up (8:00 PM hard max).</td>
+                </tr>
+                <tr>
+                  <td><strong>Thu Dec 17, 2026</strong></td>
+                  <td>3:00 PM – 3:30 PM</td>
+                  <td>Overflow Qualifiers</td>
+                  <td>Final qualifying runs before locking Top 4 seeds.</td>
+                </tr>
+                <tr>
+                  <td><strong>Thu Dec 17, 2026</strong></td>
+                  <td>3:30 PM – 5:00 PM</td>
+                  <td>Top 4 Finals &amp; Awards</td>
+                  <td>Semifinals (#1 vs #4, #2 vs #3), Championship Grand Final, Awards, and 5:15 PM hard venue teardown.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
-  </div>
 
-  <!-- Full-Screen Stage Clock Overlay -->
-  <div id="stage-overlay" class="stage-overlay hidden">
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-      <span style="font-weight: 800; letter-spacing: 0.08em; color: #38bdf8;">WINTER SHOWDOWN • IEEE GUC</span>
-      <button class="btn btn-secondary btn-sm" id="btn-stage-close">✕ Exit Stage View</button>
-    </div>
+    <!-- =========================================================
+         VIEW 2: DEDICATED MOBILE 1V1 BUZZER TERMINAL (ZONE 1 / FINISH)
+         ========================================================= -->
+    <section id="buzzerView" class="view-section">
+      <div class="card buzzer-container">
+        <div class="card-header">
+          <h3>🔔 Synchronized Live 1v1 Buzzer Terminal</h3>
+          <span id="buzzerLockStatus" class="badge-info">OPEN — READY FOR BUZZ</span>
+        </div>
+        <p class="help-text">
+          Open this tab on the Zone 1 tablets/phones (or finish buzzers). When either side presses their buzzer, Firebase locks out the opponent across all devices in real time.
+        </p>
 
-    <div>
-      <div id="stage-match-info" style="font-size: 1.4rem; font-weight: 800; color: #93b0cf; margin-bottom: 12px;">MATCH #1</div>
-      <div class="stage-clock-huge" id="stage-clock">02:00</div>
-      <div id="stage-lanes" style="font-size: 1.6rem; font-weight: 800; margin-top: 18px;">Lane A vs Lane B</div>
-    </div>
+        <div class="buzzer-pads">
+          <button id="buzzBtnA" class="buzz-pad pad-a" type="button">
+            <span class="pad-lane">LANE A • TEAM A</span>
+            <strong id="padATeam">Awaiting Squad A</strong>
+            <span class="pad-cta">TAP TO BUZZ IN</span>
+          </button>
 
-    <div id="stage-ticker" style="color: #93b0cf; font-size: 1rem;">Social Hub • GUC Campus</div>
-  </div>
+          <button id="buzzBtnB" class="buzz-pad pad-b" type="button">
+            <span class="pad-lane">LANE B • TEAM B</span>
+            <strong id="padBTeam">Awaiting Squad B</strong>
+            <span class="pad-cta">TAP TO BUZZ IN</span>
+          </button>
+        </div>
 
-  <!-- Staff PIN Modal -->
-  <div id="pin-modal" class="modal-backdrop hidden">
+        <div id="buzzerWinnerBanner" class="buzzer-result hidden">
+          <div id="buzzerWinnerText">TEAM A BUZZED FIRST!</div>
+          <small id="buzzerTimestampText"></small>
+        </div>
+
+        <div class="buzzer-ref-controls">
+          <button id="buzzerResetBtn" class="btn btn-secondary" type="button">🔄 Reset Buzzer for Next Question</button>
+          <button id="buzzerTestSoundBtn" class="btn btn-ghost" type="button">🔊 Test Buzzer Audio</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 3: STAFF COMMAND CENTER (REFEREE, CHECK-IN, QUEUE, SCORING)
+         ========================================================= -->
+    <section id="staffView" class="view-section">
+      <!-- PIN GATE -->
+      <div id="staffPinGate" class="card pin-gate">
+        <h3>🛡️ IEEE GUC Staff Command Center</h3>
+        <p class="help-text">Enter the Staff PIN to control the 120s master clock, check in pre-registered squads, pair solos/duos, score Zones 1–3, and manage the Top 4 Finals.</p>
+        <div class="pin-row">
+          <input type="password" id="staffPinInput" placeholder="Enter Staff PIN (Default: 2026)" maxlength="12" />
+          <button id="staffUnlockBtn" class="btn btn-primary" type="button">Unlock Console</button>
+        </div>
+        <p id="pinErrorMsg" class="error-text hidden">Incorrect PIN. Default Staff PIN is 2026.</p>
+      </div>
+
+      <!-- UNLOCKED STAFF CONSOLE -->
+      <div id="staffConsole" class="hidden">
+        <div class="staff-topbar">
+          <div class="subtabs">
+            <button class="staff-tab-btn active" data-stafftab="stArena" type="button">⏱️ 1. Arena Timer &amp; Live Refereeing</button>
+            <button class="staff-tab-btn" data-stafftab="stCheckin" type="button">✅ 2. Check-In Desk &amp; Solo/Duo Pairing</button>
+            <button class="staff-tab-btn" data-stafftab="stScoring" type="button">🧮 3. 3-Zone Automated Scorekeeper</button>
+            <button class="staff-tab-btn" data-stafftab="stFinals" type="button">🏆 4. Top 4 Finals &amp; Event Config</button>
+          </div>
+          <button id="staffLockBtn" class="btn btn-ghost btn-sm" type="button">🔒 Lock</button>
+        </div>
+
+        <!-- STAFF TAB 1: ARENA TIMER & QUEUE LOADER -->
+        <div id="stArena" class="staff-panel active">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>⏱️ Master 120-Second Clock Control</h3>
+                <span class="badge-info">Syncs All Devices</span>
+              </div>
+              <p class="help-text">Starting, pausing, or resetting updates the server timestamp in Firebase so every referee phone and stage display counts down in lockstep.</p>
+              <div class="btn-group-wrap">
+                <button id="timerStartBtn" class="btn btn-success btn-lg" type="button">▶️ Start 120s Round</button>
+                <button id="timerPauseBtn" class="btn btn-warn" type="button">⏸️ Pause</button>
+                <button id="timerResetBtn" class="btn btn-danger" type="button">⏹️ Reset to 120s</button>
+              </div>
+
+              <hr class="divider" />
+              <h4>🌅 Sunset 2x Bonus Zone Selector</h4>
+              <div class="form-row">
+                <label>Active Sunset 2x Zone (6:30–7:30 PM)
+                  <select id="sunsetZoneSelect">
+                    <option value="None">None (Standard 1x Scoring)</option>
+                    <option value="Zone 1">Zone 1 — Buzzer Blitz (2x Points)</option>
+                    <option value="Zone 2">Zone 2 — Agility Sprint (2x Points)</option>
+                    <option value="Zone 3">Zone 3 — The IEEE Vault (2x Points)</option>
+                  </select>
+                </label>
+                <label>Match Stage Label
+                  <select id="matchStageSelect">
+                    <option value="QUALIFIER">Qualifier Round</option>
+                    <option value="SEMIFINAL 1">Top 4 Semifinal 1 (#1 vs #4)</option>
+                    <option value="SEMIFINAL 2">Top 4 Semifinal 2 (#2 vs #3)</option>
+                    <option value="GRAND FINAL">Championship Grand Final</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>⚔️ Next Match Queue Dispatcher</h3>
+                <button id="autoLoadNextBtn" class="btn btn-primary btn-sm" type="button">⚡ Auto-Load Next 2 Queued</button>
+              </div>
+              <div class="form-row">
+                <label>Lane A (Team A)
+                  <select id="selectTeamA"></select>
+                </label>
+                <label>Lane B (Team B)
+                  <select id="selectTeamB"></select>
+                </label>
+              </div>
+              <div class="btn-group-wrap mt-12">
+                <button id="setArenaMatchBtn" class="btn btn-secondary" type="button">📢 Push Match to Live Arena &amp; Reset Clock</button>
+              </div>
+
+              <hr class="divider" />
+              <h4>Quick Zone 1 Referee Buzzer Actions</h4>
+              <div class="quick-z1-grid">
+                <div>
+                  <strong>Lane A (<span id="qz1NameA">Team A</span>)</strong>
+                  <div class="btn-group-wrap mt-8">
+                    <button class="btn btn-success btn-sm" data-z1="A:correct" type="button">+15 Correct</button>
+                    <button class="btn btn-danger btn-sm" data-z1="A:wrong" type="button">-5 Wrong</button>
+                    <button class="btn btn-info btn-sm" data-z1="A:steal" type="button">+10 Steal</button>
+                  </div>
+                </div>
+                <div>
+                  <strong>Lane B (<span id="qz1NameB">Team B</span>)</strong>
+                  <div class="btn-group-wrap mt-8">
+                    <button class="btn btn-success btn-sm" data-z1="B:correct" type="button">+15 Correct</button>
+                    <button class="btn btn-danger btn-sm" data-z1="B:wrong" type="button">-5 Wrong</button>
+                    <button class="btn btn-info btn-sm" data-z1="B:steal" type="button">+10 Steal</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAFF TAB 2: CHECK-IN DESK & SOLO/DUO POOL -->
+        <div id="stCheckin" class="staff-panel">
+          <div class="grid-2 mb-20">
+            <div class="card">
+              <div class="card-header">
+                <h3>🎟️ Pre-Registered Squads (Awaiting Check-In)</h3>
+                <span id="preRegCountBadge" class="badge-warn">0 Pending</span>
+              </div>
+              <p class="help-text">Squads that signed up via the QR link / Dec 13–15 booth. Click <strong>Check In &amp; Queue</strong> when all 3 teammates arrive at the Social Hub desk.</p>
+              <input type="text" id="checkinFilterInput" class="mb-12" placeholder="Filter pre-registered squads by name or GUC ID..." />
+              <div id="preRegList" class="list-stack"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>🧩 Solo &amp; Duo Matchmaking Pool</h3>
+                <button id="forcePairBtn" class="btn btn-primary btn-sm" type="button">🔗 Run Auto-Pair Now</button>
+              </div>
+              <p class="help-text">System automatically pairs <code>Duo (2) + Solo (1)</code> or <code>3 Solos</code> into a 3-player Trio and places them in the queue.</p>
+              <div id="staffPoolList" class="list-stack"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>📋 All Squads Roster &amp; Queue Order</h3>
+              <span id="allSquadsCountBadge" class="badge-info">0 Total</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Squad Name</th>
+                    <th>3-Player Trio (Z1 / Z2 / Z3)</th>
+                    <th>Channel</th>
+                    <th>Power-Up</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="allSquadsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAFF TAB 3: AUTOMATED 3-ZONE SCOREKEEPER -->
+        <div id="stScoring" class="staff-panel">
+          <div class="card">
+            <div class="card-header">
+              <h3>🧮 Live 3-Zone Automated Score Calculator &amp; Match Submitter</h3>
+              <span id="scoringSunsetNote" class="badge-info">Sunset Zone: None</span>
+            </div>
+            <p class="help-text">
+              Zone 1 button clicks sync live; enter Zone 2 Agility and Zone 3 Vault results below. The engine automatically computes speed bonuses (<code>+1 pt / 2s</code>), cone penalties (<code>-2s</code>), Power-Up time bonuses, Sunset 2x multiplier, and the <code>+25 pt</code> Trio Match Win Bonus.
+            </p>
+
+            <div class="scoring-grid">
+              <!-- TEAM A SCORING CARD -->
+              <div class="score-col side-a-border">
+                <h4>LANE A: <span id="scNameA">Team A</span></h4>
+                <div class="score-block">
+                  <h5>⚡ Zone 1: Buzzer Blitz</h5>
+                  <div class="form-row-3">
+                    <label>Correct (+15)<input type="number" id="a_z1_correct" min="0" max="15" value="0" /></label>
+                    <label>Wrong (-5)<input type="number" id="a_z1_wrong" min="0" max="15" value="0" /></label>
+                    <label>Steals (+10)<input type="number" id="a_z1_steal" min="0" max="15" value="0" /></label>
+                  </div>
+                  <div class="zone-subtotal">Zone 1 Score: <strong id="a_z1_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🏃 Zone 2: Agility Sprint</h5>
+                  <div class="form-row-3">
+                    <label>Completed (+60)
+                      <select id="a_z2_done">
+                        <option value="0">No (DNF)</option>
+                        <option value="1">Yes (+60)</option>
+                      </select>
+                    </label>
+                    <label>Sec Remaining<input type="number" id="a_z2_rem" min="0" max="120" value="0" /></label>
+                    <label>Cone Faults (-2s)<input type="number" id="a_z2_faults" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="a_z2_first" /> First to Finish Zone 2 (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 2 Score: <strong id="a_z2_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🔐 Zone 3: The IEEE Vault</h5>
+                  <div class="form-row-3">
+                    <label>Digits Solved (0–4)<input type="number" id="a_z3_digits" min="0" max="4" value="0" /></label>
+                    <label>Sec Remaining<input type="number" id="a_z3_rem" min="0" max="120" value="0" /></label>
+                    <label>Wrong Locks (-5)<input type="number" id="a_z3_wrong" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="a_z3_first" /> First to Unlock 4-Digit Vault (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 3 Score: <strong id="a_z3_pts">0</strong> pts</div>
+                </div>
+
+                <div class="grand-box">
+                  <div>Match Win Bonus: <strong id="a_win_bonus">0</strong> pts</div>
+                  <div class="grand-num">TOTAL: <span id="a_grand_total">0</span> pts</div>
+                </div>
+              </div>
+
+              <!-- TEAM B SCORING CARD -->
+              <div class="score-col side-b-border">
+                <h4>LANE B: <span id="scNameB">Team B</span></h4>
+                <div class="score-block">
+                  <h5>⚡ Zone 1: Buzzer Blitz</h5>
+                  <div class="form-row-3">
+                    <label>Correct (+15)<input type="number" id="b_z1_correct" min="0" max="15" value="0" /></label>
+                    <label>Wrong (-5)<input type="number" id="b_z1_wrong" min="0" max="15" value="0" /></label>
+                    <label>Steals (+10)<input type="number" id="b_z1_steal" min="0" max="15" value="0" /></label>
+                  </div>
+                  <div class="zone-subtotal">Zone 1 Score: <strong id="b_z1_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🏃 Zone 2: Agility Sprint</h5>
+                  <div class="form-row-3">
+                    <label>Completed (+60)
+                      <select id="b_z2_done">
+                        <option value="0">No (DNF)</option>
+                        <option value="1">Yes (+60)</option>
+                      </select>
+                    </label>
+                    <label>Sec Remaining<input type="number" id="b_z2_rem" min="0" max="120" value="0" /></label>
+                    <label>Cone Faults (-2s)<input type="number" id="b_z2_faults" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="b_z2_first" /> First to Finish Zone 2 (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 2 Score: <strong id="b_z2_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🔐 Zone 3: The IEEE Vault</h5>
+                  <div class="form-row-3">
+                    <label>Digits Solved (0–4)<input type="number" id="b_z3_digits" min="0" max="4" value="0" /></label>
+                    <label>Sec Remaining<input type="number" id="b_z3_rem" min="0" max="120" value="0" /></label>
+                    <label>Wrong Locks (-5)<input type="number" id="b_z3_wrong" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="b_z3_first" /> First to Unlock 4-Digit Vault (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 3 Score: <strong id="b_z3_pts">0</strong> pts</div>
+                </div>
+
+                <div class="grand-box">
+                  <div>Match Win Bonus: <strong id="b_win_bonus">0</strong> pts</div>
+                  <div class="grand-num">TOTAL: <span id="b_grand_total">0</span> pts</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-group-wrap mt-20">
+              <button id="commitMatchScoreBtn" class="btn btn-primary btn-lg" type="button">💾 Commit Official Match Result &amp; Update Leaderboard</button>
+              <button id="clearScoreInputsBtn" class="btn btn-ghost" type="button">Clear Score Inputs</button>
+            </div>
+            <div id="scoreFeedback" class="feedback-banner hidden"></div>
+          </div>
+        </div>
+
+        <!-- STAFF TAB 4: TOP 4 FINALS & SYSTEM SETTINGS -->
+        <div id="stFinals" class="staff-panel">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>🏆 Thursday Dec 17 — Top 4 Finals Controller</h3>
+                <button id="seedTop4Btn" class="btn btn-primary btn-sm" type="button">⚡ Seed Top 4 from Leaderboard</button>
+              </div>
+              <p class="help-text">Locks the Top 4 qualifying squads into Semifinal 1 (#1 vs #4) and Semifinal 2 (#2 vs #3), then lets you record Finals scores and crown the Champion.</p>
+
+              <div class="stack-form">
+                <div class="form-row">
+                  <label>SF1 Seed #1 <input type="text" id="f_SF1_A_name" /></label>
+                  <label>SF1 Seed #1 Score <input type="number" id="f_SF1_A_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>SF1 Seed #4 <input type="text" id="f_SF1_B_name" /></label>
+                  <label>SF1 Seed #4 Score <input type="number" id="f_SF1_B_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>SF2 Seed #2 <input type="text" id="f_SF2_A_name" /></label>
+                  <label>SF2 Seed #2 Score <input type="number" id="f_SF2_A_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>SF2 Seed #3 <input type="text" id="f_SF2_B_name" /></label>
+                  <label>SF2 Seed #3 Score <input type="number" id="f_SF2_B_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>Grand Final A (SF1 Winner) <input type="text" id="f_FINAL_A_name" /></label>
+                  <label>Final A Score <input type="number" id="f_FINAL_A_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>Grand Final B (SF2 Winner) <input type="text" id="f_FINAL_B_name" /></label>
+                  <label>Final B Score <input type="number" id="f_FINAL_B_score" value="0" /></label>
+                </div>
+                <button id="saveBracketBtn" class="btn btn-success" type="button">💾 Save &amp; Publish Finals Bracket</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>⚙️ Live Ticker, Firebase &amp; Data Tools</h3>
+              </div>
+              <label>Top Arena Ticker Message
+                <input type="text" id="configTickerInput" />
+              </label>
+              <div class="btn-group-wrap mt-12">
+                <button id="saveTickerBtn" class="btn btn-secondary" type="button">Update Ticker</button>
+                <button id="openFirebaseModalBtn" class="btn btn-primary" type="button">🔥 Configure Firebase Backend</button>
+              </div>
+
+              <hr class="divider" />
+              <h4>Backup &amp; Sample Data</h4>
+              <p class="help-text">Export all squads &amp; match logs as JSON, or load sample GUC squads to test the queue &amp; scoreboard.</p>
+              <div class="btn-group-wrap">
+                <button id="loadDemoDataBtn" class="btn btn-secondary btn-sm" type="button">🧪 Load Sample Dec 16 Squads</button>
+                <button id="exportJsonBtn" class="btn btn-ghost btn-sm" type="button">⬇️ Export Backup JSON</button>
+                <button id="resetAllDataBtn" class="btn btn-danger btn-sm" type="button">🗑️ Clear Local Demo Data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FIREBASE CONFIGURATION MODAL -->
+  <div id="firebaseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fbModalTitle">
     <div class="modal-card">
-      <h3 style="margin-bottom: 6px;">🔐 Staff Command Center</h3>
-      <p class="muted" style="margin-bottom: 14px;">Enter your IEEE GUC station PIN to unlock staff controls.</p>
-      <div class="form-group">
-        <input type="password" id="pin-input" placeholder="Enter PIN" maxlength="8" inputmode="numeric" />
+      <div class="card-header">
+        <h3 id="fbModalTitle">🔥 Connect Firebase Realtime Database</h3>
+        <button id="closeFirebaseModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
       </div>
-      <div id="pin-error" class="muted hidden" style="color: var(--danger); margin-bottom: 10px;">Invalid PIN. Try again.</div>
-      <div style="display: flex; gap: 8px;">
-        <button class="btn btn-secondary btn-block" id="btn-pin-cancel">Cancel</button>
-        <button class="btn btn-primary btn-block" id="btn-pin-submit">Unlock</button>
+      <p class="help-text">
+        Paste your Firebase Web App config object (from <strong>Firebase Console → Project Settings → Your Apps</strong>) or edit <code>firebase-config.js</code> in your GitHub repository so all phones and laptops sync live!
+      </p>
+      <textarea id="firebaseConfigTextarea" rows="9" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "your-project.firebaseapp.com",
+  "databaseURL": "https://your-project-default-rtdb.firebaseio.com",
+  "projectId": "your-project",
+  "storageBucket": "your-project.firebasestorage.app",
+  "messagingSenderId": "123456789",
+  "appId": "1:123456789:web:abcdef"
+}'></textarea>
+      <div class="btn-group-wrap mt-12">
+        <button id="saveFirebaseConfigBtn" class="btn btn-primary" type="button">Save &amp; Connect Live Backend</button>
+        <button id="clearFirebaseConfigBtn" class="btn btn-ghost" type="button">Use Local Demo Mode</button>
       </div>
     </div>
   </div>
 
-  <script src="firebase-config.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

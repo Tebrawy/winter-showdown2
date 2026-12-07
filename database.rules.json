@@ -2,27 +2,7 @@
   "rules": {
     "winterShowdown": {
       ".read": true,
-      "squads": {
-        ".write": true
-      },
-      "matchmakingPool": {
-        ".write": true
-      },
-      "matches": {
-        ".write": true
-      },
-      "liveArena": {
-        ".write": true
-      },
-      "timeline": {
-        ".write": true
-      },
-      "finale": {
-        ".write": true
-      },
-      "config": {
-        ".write": true
-      }
+      ".write": true
     }
   }
 }
