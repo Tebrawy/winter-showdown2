@@ -13,30 +13,83 @@
   <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-database-compat.js"></script>
 
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("ws_theme");
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
   <style>
     :root {
+      color-scheme: light;
       --ieee-blue: #005596;
       --ieee-blue-dark: #003b6f;
       --ieee-blue-light: #e8f2fa;
       --ieee-blue-border: #bfd9ee;
+      --btn-primary-bg: #005596;
+      --btn-primary-hover: #003b6f;
+      --btn-primary-text: #ffffff;
       --xmas-red: #c92a2a;
       --xmas-red-soft: #fff5f5;
       --xmas-green: #157347;
       --xmas-green-soft: #eefaf3;
       --xmas-gold: #d99b26;
       --xmas-gold-soft: #fffbeb;
+      --xmas-gold-text: #9a6700;
+      --reward3-bg: #fff7ed;
+      --reward3-fg: #9a3412;
+      --reward3-bd: #fed7aa;
       --bg-page: #f5f9fd;
       --bg-card: #ffffff;
+      --bg-subtle: #f1f5f9;
       --text-main: #0f172a;
       --text-secondary: #475569;
       --text-muted: #64748b;
       --border-light: #e2e8f0;
+      --border-input: #cbd5e1;
+      --snow-color: rgba(0, 85, 150, 0.16);
       --shadow-sm: 0 2px 8px rgba(0, 59, 111, 0.05);
       --shadow-md: 0 10px 28px rgba(0, 59, 111, 0.08);
       --shadow-lg: 0 18px 44px rgba(0, 59, 111, 0.14);
       --radius-xl: 22px;
       --radius-lg: 16px;
       --radius-md: 12px;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --ieee-blue: #38bdf8;
+      --ieee-blue-dark: #e0f2fe;
+      --ieee-blue-light: rgba(56, 189, 248, 0.14);
+      --ieee-blue-border: rgba(56, 189, 248, 0.34);
+      --btn-primary-bg: #0284c7;
+      --btn-primary-hover: #0369a1;
+      --btn-primary-text: #ffffff;
+      --xmas-red: #f87171;
+      --xmas-red-soft: rgba(248, 113, 113, 0.14);
+      --xmas-green: #34d399;
+      --xmas-green-soft: rgba(52, 211, 153, 0.14);
+      --xmas-gold: #fbbf24;
+      --xmas-gold-soft: rgba(251, 191, 36, 0.14);
+      --xmas-gold-text: #fcd34d;
+      --reward3-bg: rgba(251, 146, 60, 0.15);
+      --reward3-fg: #fdba74;
+      --reward3-bd: rgba(251, 146, 60, 0.35);
+      --bg-page: #0b1120;
+      --bg-card: #131c31;
+      --bg-subtle: #1e293b;
+      --text-main: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border-light: #24324d;
+      --border-input: #334155;
+      --snow-color: rgba(148, 197, 255, 0.24);
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.6);
     }
 
     * {
@@ -57,6 +110,7 @@
       min-height: 100vh;
       line-height: 1.55;
       overflow-x: hidden;
+      transition: background 0.22s ease, color 0.22s ease;
     }
 
     /* Subtle festive snowfall in background */
@@ -70,7 +124,7 @@
     .snowflake {
       position: absolute;
       top: -20px;
-      color: rgba(0, 85, 150, 0.16);
+      color: var(--snow-color);
       font-size: 14px;
       user-select: none;
       animation: fall linear infinite;
@@ -256,14 +310,14 @@
     .btn:active { transform: scale(0.98); }
 
     .btn-primary {
-      background: var(--ieee-blue);
-      color: #fff;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
       box-shadow: 0 6px 18px rgba(0, 85, 150, 0.24);
     }
-    .btn-primary:hover { background: var(--ieee-blue-dark); }
+    .btn-primary:hover { background: var(--btn-primary-hover); }
 
     .btn-outline {
-      background: #fff;
+      background: var(--bg-card);
       color: var(--ieee-blue-dark);
       border-color: var(--ieee-blue-border);
     }
@@ -288,7 +342,7 @@
       color: var(--text-secondary);
       border-color: var(--border-light);
     }
-    .btn-ghost:hover { background: #f1f5f9; color: var(--text-main); }
+    .btn-ghost:hover { background: var(--bg-subtle); color: var(--text-main); }
 
     .btn-sm {
       padding: 8px 12px;
@@ -360,7 +414,7 @@
       padding: 13px 16px;
       border-radius: var(--radius-md);
       border: 1px solid var(--border-light);
-      background: #fff;
+      background: var(--bg-card);
       margin-bottom: 10px;
     }
     .reward-row:last-child { margin-bottom: 0; }
@@ -371,9 +425,9 @@
       border-radius: 8px;
       white-space: nowrap;
     }
-    .reward-1 { background: var(--xmas-gold-soft); color: #9a6700; border: 1px solid rgba(217, 155, 38, 0.35); }
-    .reward-2 { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
-    .reward-3 { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
+    .reward-1 { background: var(--xmas-gold-soft); color: var(--xmas-gold-text); border: 1px solid rgba(217, 155, 38, 0.35); }
+    .reward-2 { background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border-input); }
+    .reward-3 { background: var(--reward3-bg); color: var(--reward3-fg); border: 1px solid var(--reward3-bd); }
     .reward-bonus { background: var(--xmas-green-soft); color: var(--xmas-green); border: 1px solid rgba(21, 115, 71, 0.25); }
 
     /* Forms */
@@ -392,12 +446,12 @@
       width: 100%;
       padding: 12px 14px;
       border-radius: var(--radius-md);
-      border: 1.5px solid #cbd5e1;
-      background: #fff;
+      border: 1.5px solid var(--border-input);
+      background: var(--bg-card);
       font-family: inherit;
       font-size: 0.95rem;
       color: var(--text-main);
-      transition: border-color 0.15s ease;
+      transition: border-color 0.15s ease, background 0.22s ease;
     }
     .form-control:focus {
       outline: none;
@@ -413,7 +467,7 @@
 
     /* Digital Squad Ticket */
     .ticket-card {
-      background: #fff;
+      background: var(--bg-card);
       border: 2px solid var(--ieee-blue);
       border-radius: var(--radius-xl);
       overflow: hidden;
@@ -422,7 +476,7 @@
     }
 
     .ticket-top {
-      background: linear-gradient(135deg, var(--ieee-blue-dark), var(--ieee-blue));
+      background: linear-gradient(135deg, #003b6f, #005596);
       color: #fff;
       padding: 20px 22px;
       display: flex;
@@ -533,7 +587,7 @@
       border-radius: var(--radius-lg);
       padding: 16px;
       text-align: left;
-      background: #fff;
+      background: var(--bg-card);
       cursor: pointer;
       transition: all 0.16s ease;
     }
@@ -558,7 +612,7 @@
       gap: 12px;
       padding: 14px 18px;
       border-radius: var(--radius-lg);
-      background: var(--ieee-blue-dark);
+      background: #003b6f;
       color: #fff;
       margin-bottom: 16px;
     }
@@ -568,7 +622,7 @@
       border: 1px solid var(--border-light);
       border-radius: var(--radius-lg);
       padding: 16px;
-      background: #fff;
+      background: var(--bg-card);
       margin-bottom: 12px;
       display: flex;
       flex-wrap: wrap;
@@ -615,7 +669,7 @@
       padding: 14px;
       border-radius: var(--radius-lg);
       border: 1.5px solid var(--ieee-blue-border);
-      background: #fff;
+      background: var(--bg-card);
       text-align: center;
     }
 
@@ -625,7 +679,7 @@
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: #ffffff;
+      background: var(--bg-page);
       flex-direction: column;
       align-items: center;
       justify-content: center;
@@ -702,7 +756,7 @@
       bottom: 22px;
       left: 50%;
       transform: translateX(-50%) translateY(20px);
-      background: var(--ieee-blue-dark);
+      background: #003b6f;
       color: #fff;
       padding: 12px 20px;
       border-radius: 999px;
@@ -731,6 +785,63 @@
       .hero-title { font-size: 1.55rem; }
       .ref-clock { font-size: 3.4rem; }
     }
+
+    /* Dark Mode Toggle Switch */
+    .theme-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px 5px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border-light);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+    .theme-switch:hover {
+      border-color: var(--ieee-blue-border);
+      color: var(--text-main);
+    }
+    .theme-track {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      transition: background 0.22s ease;
+      flex-shrink: 0;
+    }
+    [data-theme="dark"] .theme-track {
+      background: #0284c7;
+    }
+    .theme-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      line-height: 1;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    [data-theme="dark"] .theme-thumb {
+      transform: translateX(16px);
+    }
+    @media (max-width: 480px) {
+      .theme-label { display: none; }
+      .theme-switch { padding: 5px; }
+    }
   </style>
 </head>
 <body>
@@ -751,6 +862,10 @@
       <div class="nav-actions">
         <button class="btn btn-ghost btn-sm" onclick="showScreen('screen-standings')">🏆 Standings</button>
         <button class="btn btn-outline btn-sm" id="navMyTicketBtn" style="display:none;" onclick="openMyTicket()">🎫 My Ticket</button>
+        <button type="button" class="theme-switch" id="themeToggleBtn" role="switch" aria-checked="false" aria-label="Toggle dark mode" onclick="toggleTheme()">
+          <span class="theme-track"><span class="theme-thumb" id="themeThumbIcon">☀️</span></span>
+          <span class="theme-label" id="themeLabelText">Light</span>
+        </button>
       </div>
     </header>
 
@@ -991,8 +1106,8 @@
               <div class="val" id="tScoreZ3">0</div>
             </div>
             <div class="score-mini-box" style="background:var(--xmas-gold-soft);border-color:rgba(217,155,38,0.35);">
-              <div class="lbl" style="color:#9a6700;">Total Pts</div>
-              <div class="val" id="tScoreTotal" style="color:#9a6700;">0</div>
+              <div class="lbl" style="color:var(--xmas-gold-text);">Total Pts</div>
+              <div class="val" id="tScoreTotal" style="color:var(--xmas-gold-text);">0</div>
             </div>
           </div>
 
@@ -1496,7 +1611,30 @@
       return null;
     }
 
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      try { localStorage.setItem("ws_theme", theme); } catch (e) {}
+      syncThemeToggleUI(theme);
+    }
+
+    function syncThemeToggleUI(theme) {
+      const current = theme || document.documentElement.getAttribute("data-theme") || "light";
+      const isDark = current === "dark";
+      const btn = document.getElementById("themeToggleBtn");
+      const icon = document.getElementById("themeThumbIcon");
+      const label = document.getElementById("themeLabelText");
+      if (btn) btn.setAttribute("aria-checked", isDark ? "true" : "false");
+      if (icon) icon.textContent = isDark ? "🌙" : "☀️";
+      if (label) label.textContent = isDark ? "Dark" : "Light";
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute("data-theme") || "light";
+      applyTheme(current === "dark" ? "light" : "dark");
+    }
+
     async function initApp() {
+      syncThemeToggleUI();
       spawnSnowflakes();
       loadLocalState();
       renderWelcomeContent();
