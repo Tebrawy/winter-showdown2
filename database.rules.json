@@ -1,8 +1,16 @@
 {
   "rules": {
-    "winterShowdown": {
-      ".read": true,
-      ".write": true
+    ".read": "auth != null",
+    "eventInfo": {
+      ".write": "auth != null && auth.provider != 'anonymous'"
+    },
+    "squads": {
+      "$squadId": {
+        ".write": "auth != null && (!data.exists() || auth.provider != 'anonymous')"
+      }
+    },
+    "timer": {
+      ".write": "auth != null && auth.provider != 'anonymous'"
     }
   }
 }
