@@ -1,16 +1,48 @@
 {
   "rules": {
-    ".read": "auth != null",
-    "eventInfo": {
-      ".write": "auth != null && auth.provider != 'anonymous'"
-    },
-    "squads": {
-      "$squadId": {
-        ".write": "auth != null && (!data.exists() || auth.provider != 'anonymous')"
+    "winterShowdown": {
+      "config": {
+        ".read": true,
+        ".write": true
+      },
+      "squads": {
+        ".read": true,
+        ".write": true,
+        ".indexOn": [
+          "QueueStatus",
+          "CreatedAt",
+          "SquadName"
+        ]
+      },
+      "matchmakingPool": {
+        ".read": true,
+        ".write": true,
+        ".indexOn": [
+          "CreatedAt",
+          "Size"
+        ]
+      },
+      "matches": {
+        ".read": true,
+        ".write": true,
+        ".indexOn": [
+          "GrandTotal",
+          "MatchNum",
+          "SquadID"
+        ]
+      },
+      "timeline": {
+        ".read": true,
+        ".write": true
+      },
+      "finale": {
+        ".read": true,
+        ".write": true
+      },
+      "liveArena": {
+        ".read": true,
+        ".write": true
       }
-    },
-    "timer": {
-      ".write": "auth != null && auth.provider != 'anonymous'"
     }
   }
 }

@@ -1,20 +1,23 @@
-// ============================================================
-// IEEE GUC — WINTER SHOWDOWN (DEC 16–17, 2026)
-// Firebase Realtime Database Configuration
+// ============================================================================
+// IEEE GUC — WINTER SHOWDOWN (Firebase Realtime Database Configuration)
+// ============================================================================
+// 1. Go to Firebase Console (https://console.firebase.google.com/)
+// 2. Open your project -> Project Settings -> General -> Your apps -> Web app
+// 3. Copy your firebaseConfig object and paste the values below.
+// 4. Enable Realtime Database in Build -> Realtime Database and import
+//    database.rules.json into the Rules tab.
 //
-// HOW TO CONNECT YOUR FIREBASE PROJECT:
-// 1. Go to https://console.firebase.google.com/ -> Your Project
-// 2. Project Settings (gear icon) -> General -> Your Apps -> Web App
-// 3. Copy the firebaseConfig values and paste them below (or paste
-//    the JSON directly inside the website's "Configure Firebase" modal).
-// ============================================================
+// NOTE: Until you paste your real Firebase config below, the app will run in
+// "Local Sandbox Mode" (syncing across browser tabs via localStorage) so you
+// can test every feature immediately without errors!
+// ============================================================================
 
-export const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAM_flcB4aVPFnwUdJxAhPnGQ-XaQmzZrE",
-  authDomain: "winter-showdown.firebaseapp.com",
-  databaseURL: "https://winter-showdown-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "winter-showdown",
-  storageBucket: "winter-showdown.firebasestorage.app",
-  messagingSenderId: "844508421256",
-  appId: "1:844508421256:web:5f613ba337afdf1bbc533d"
+window.WINTER_SHOWDOWN_FIREBASE_CONFIG = {
+  apiKey: "YOUR_FIREBASE_API_KEY",
+  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID"
 };
