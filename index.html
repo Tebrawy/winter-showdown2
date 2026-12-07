@@ -2,757 +2,778 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <title>Winter Showdown — IEEE GUC Command Center</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Firebase Compat SDKs v13.3.0 (App + Auth + Realtime Database) for zero-build GitHub Pages deployment -->
-  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-database-compat.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    /* ZERO-FLASH ROLE ISOLATION: Strict pre-paint suppression of staff-only controls */
-    body:not(.staff-unlocked) .staff-only,
-    body:not(.staff-unlocked) [data-staff-only] {
-      display: none !important;
-    }
-
-    :root {
-      --bg-arctic: #07101f;
-      --bg-deep: #0f1f3d;
-      --accent-ice: #38bdf8;
-      --accent-glacier: #0ea5e9;
-    }
-
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: linear-gradient(160deg, #07101f 0%, #0b1830 50%, #0f1f3d 100%);
-      color: #f1f5f9;
-      margin: 0;
-      padding: 0;
-      min-height: 100vh;
-      overflow-x: hidden;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    #snowCanvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .app-layer {
-      position: relative;
-      z-index: 10;
-    }
-
-    .frosted-card {
-      background: rgba(13, 25, 48, 0.78);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-    }
-
-    .font-mono-num {
-      font-family: 'JetBrains Mono', monospace;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .touch-target {
-      min-height: 44px;
-      min-width: 44px;
-    }
-
-    .no-scrollbar::-webkit-scrollbar {
-      display: none;
-    }
-    .no-scrollbar {
-      -ms-overflow-style: none;
-      scrollbar-width: none;
-    }
-
-    /* Tactile Zone 1 Phone Buzzer Button */
-    @keyframes armedPulse {
-      0%, 100% {
-        box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55), 0 18px 40px -10px rgba(14, 165, 233, 0.65);
-      }
-      50% {
-        box-shadow: 0 0 0 18px rgba(56, 189, 248, 0), 0 22px 48px -8px rgba(14, 165, 233, 0.85);
-      }
-    }
-    .buzzer-armed {
-      animation: armedPulse 1.5s infinite;
-    }
-    .buzzer-armed:active {
-      transform: scale(0.95);
-    }
-
-    @keyframes callupPulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.5); }
-      50% { box-shadow: 0 0 0 12px rgba(251, 191, 36, 0); }
-    }
-    .callup-banner-pulse {
-      animation: callupPulse 1.5s infinite;
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WINTER SHOWDOWN — IEEE GUC | Dec 16–17, 2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body class="flex flex-col selection:bg-sky-400 selection:text-slate-950">
-  <!-- Pre-paint inline role hydration so public phones never flash staff panels -->
-  <script>
-    (function () {
-      try {
-        if (sessionStorage.getItem('ws_fb_staff_unlocked') === '1') {
-          document.body.classList.add('staff-unlocked');
-        }
-      } catch (e) {}
-    })();
-  </script>
+<body>
+  <!-- TOP LIVE TICKER -->
+  <div class="ticker-bar">
+    <span class="ticker-badge">❄️ LIVE @ SOCIAL HUB</span>
+    <div class="ticker-track">
+      <span id="tickerText">WINTER SHOWDOWN — IEEE GUC • Wed Dec 16 (Qualifiers 3:30–8:00 PM) &amp; Thu Dec 17 (Top 4 Finals 3:30–5:00 PM) • Strictly 3-Player Squads (Solos &amp; Duos Auto-Paired)!</span>
+    </div>
+    <button id="connectionPill" class="conn-pill offline" type="button" title="Click to configure Firebase Realtime Database">
+      <span class="dot"></span>
+      <span id="connectionLabel">Local Demo Mode (Click to Link Firebase)</span>
+    </button>
+  </div>
 
-  <!-- Subtle Animated Snowfall Background -->
-  <canvas id="snowCanvas" aria-hidden="true"></canvas>
+  <!-- HEADER & ROLE SWITCHER -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo">IEEE<span>GUC</span></div>
+      <div>
+        <h1>WINTER SHOWDOWN <span class="year-pill">DEC 16–17, 2026</span></h1>
+        <p class="subtitle">120-Second 3-Zone 1v1 Campus Gauntlet • Social Hub Arena • Free Open Entry</p>
+      </div>
+    </div>
 
-  <!-- ===================================================================== -->
-  <!-- SQUAD CALL-UP NOTIFICATION BANNER                                     -->
-  <!-- ===================================================================== -->
-  <div id="callupBanner" class="hidden fixed top-0 inset-x-0 z-50 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 text-slate-950 shadow-2xl border-b-2 border-amber-200 callup-banner-pulse">
-    <div class="max-w-7xl mx-auto px-3 py-3 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-      <div class="flex items-center gap-3 text-center sm:text-left">
-        <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-950 text-amber-400 font-black text-lg shrink-0 animate-bounce">
-          !
-        </span>
-        <div>
-          <div class="text-[11px] font-black uppercase tracking-wider text-slate-950">
-            GUC SOCIAL HUB ARENA CALL-UP • REPORT IMMEDIATELY
+    <nav class="main-nav" aria-label="Primary Views">
+      <button class="nav-btn active" data-view="publicView" type="button">🎟️ Attendee &amp; Live Arena</button>
+      <button class="nav-btn" data-view="buzzerView" type="button">🔔 Live 1v1 Buzzer</button>
+      <button class="nav-btn" data-view="staffView" type="button">🛡️ Staff Command Center</button>
+    </nav>
+  </header>
+
+  <!-- SYNCHRONIZED ARENA BANNER (VISIBLE ON ALL DEVICES) -->
+  <section class="arena-hero">
+    <div class="arena-matchup">
+      <div class="side-card side-a">
+        <span class="side-tag">LANE A • TEAM A</span>
+        <h2 id="heroTeamAName">Awaiting Squad A</h2>
+        <p id="heroTeamAMembers" class="muted">Z1 Reflex • Z2 Runner • Z3 Decoder</p>
+        <div class="side-meta">
+          <span id="heroTeamAPower" class="chip">No Power-Up</span>
+          <span id="heroTeamAScore" class="live-pts">0 pts</span>
+        </div>
+      </div>
+
+      <div class="clock-box">
+        <div class="clock-status-row">
+          <span id="arenaMatchLabel" class="match-pill">QUALIFIER MATCH #1</span>
+          <span id="sunsetBadge" class="sunset-pill hidden">🌅 SUNSET 2X: ZONE 1</span>
+        </div>
+        <div id="masterClock" class="master-clock">02:00.0</div>
+        <div id="clockStateText" class="clock-state">READY • 120 SECONDS</div>
+        <div class="zone-mini-legend">
+          <span>⚡ Z1: Buzzer Blitz</span>
+          <span>🏃 Z2: Agility Sprint</span>
+          <span>🔐 Z3: IEEE Vault</span>
+        </div>
+      </div>
+
+      <div class="side-card side-b">
+        <span class="side-tag">LANE B • TEAM B</span>
+        <h2 id="heroTeamBName">Awaiting Squad B</h2>
+        <p id="heroTeamBMembers" class="muted">Z1 Reflex • Z2 Runner • Z3 Decoder</p>
+        <div class="side-meta">
+          <span id="heroTeamBPower" class="chip">No Power-Up</span>
+          <span id="heroTeamBScore" class="live-pts">0 pts</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- =========================================================
+         VIEW 1: PUBLIC ATTENDEE PORTAL, QUEUE, LEADERBOARD & FINALS
+         ========================================================= -->
+    <section id="publicView" class="view-section active">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="tabRegister" type="button">1. Squad Registration (Max 3)</button>
+        <button class="subtab-btn" data-subtab="tabQueue" type="button">2. Live Queue &amp; Matchmaking Pool</button>
+        <button class="subtab-btn" data-subtab="tabLeaderboard" type="button">3. Live Leaderboard &amp; Top 4 Bracket</button>
+        <button class="subtab-btn" data-subtab="tabRules" type="button">4. Zone Rules &amp; Dec 16–17 Schedule</button>
+      </div>
+
+      <!-- SUBTAB: REGISTRATION -->
+      <div id="tabRegister" class="subtab-panel active">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>❄️ Register for Winter Showdown</h3>
+              <span class="badge-info">Max 3 Players / Squad</span>
+            </div>
+            <p class="help-text">
+              Register as a complete <strong>Trio (3 players)</strong>, or register as a <strong>Duo (2)</strong> or <strong>Solo (1)</strong> — our matchmaking engine automatically pairs Solos &amp; Duos into complete 3-player Trios!
+            </p>
+
+            <form id="registrationForm" class="stack-form">
+              <div class="form-row">
+                <label>Entry Size (Strictly Up to 3 Players)
+                  <select id="regSize" required>
+                    <option value="3" selected>Complete Trio (3 Players — Immediate Squad)</option>
+                    <option value="2">Duo (2 Players — Auto-Paired with 1 Solo)</option>
+                    <option value="1">Solo (1 Player — Auto-Paired into a Trio)</option>
+                  </select>
+                </label>
+
+                <label>Registration Mode
+                  <select id="regChannel" required>
+                    <option value="Pre-Registered">Pre-Registration (Online / Booth QR — Check-In on Wed Dec 16)</option>
+                    <option value="Walk-In">On-Site Walk-In at Social Hub Desk</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="form-row">
+                <label id="squadNameWrap">Squad Name (Required for Trios / Preferred Name)
+                  <input type="text" id="regSquadName" placeholder="e.g., Circuit Breakers" maxlength="32" />
+                </label>
+                <label>WhatsApp / Mobile Number (For Live Callouts)
+                  <input type="tel" id="regContact" placeholder="e.g., 010XXXXXXXX" required />
+                </label>
+              </div>
+
+              <!-- PLAYER 1 (ALWAYS VISIBLE) -->
+              <div class="player-box" id="player1Box">
+                <div class="player-box-title">
+                  <span>Player 1 — ⚡ Zone 1: Reflex Specialist (Buzzer Blitz)</span>
+                  <span class="req-tag">Required</span>
+                </div>
+                <div class="form-row-3">
+                  <input type="text" id="p1Name" placeholder="Full Name" required />
+                  <input type="text" id="p1GucId" placeholder="GUC ID (e.g. 64-12345)" required />
+                  <input type="text" id="p1Major" placeholder="Faculty / Semester" />
+                </div>
+              </div>
+
+              <!-- PLAYER 2 (VISIBLE FOR DUO & TRIO) -->
+              <div class="player-box" id="player2Box">
+                <div class="player-box-title">
+                  <span>Player 2 — 🏃 Zone 2: Agility Runner (Agility Sprint)</span>
+                  <span class="req-tag">Duo / Trio</span>
+                </div>
+                <div class="form-row-3">
+                  <input type="text" id="p2Name" placeholder="Full Name" />
+                  <input type="text" id="p2GucId" placeholder="GUC ID (e.g. 67-54321)" />
+                  <input type="text" id="p2Major" placeholder="Faculty / Semester" />
+                </div>
+              </div>
+
+              <!-- PLAYER 3 (VISIBLE ONLY FOR TRIO — NO PLAYER 4!) -->
+              <div class="player-box" id="player3Box">
+                <div class="player-box-title">
+                  <span>Player 3 — 🔐 Zone 3: Vault Decoder (The IEEE Vault)</span>
+                  <span class="req-tag">Trio Only</span>
+                </div>
+                <div class="form-row-3">
+                  <input type="text" id="p3Name" placeholder="Full Name" />
+                  <input type="text" id="p3GucId" placeholder="GUC ID (e.g. 70-98765)" />
+                  <input type="text" id="p3Major" placeholder="Faculty / Semester" />
+                </div>
+              </div>
+
+              <label>Booth / Sponsor Token (Optional — Verified at Check-In)
+                <select id="regPowerUp">
+                  <option value="None">None (Standard Run)</option>
+                  <option value="Booth Head-Start Token (+10s Z3)">Booth Head-Start Token (+10s Zone 3 Bonus)</option>
+                  <option value="Sponsor Freeze Card (+15s Z3)">Sponsor Freeze Card (+15s Zone 3 Bonus)</option>
+                </select>
+              </label>
+
+              <button type="submit" class="btn btn-primary btn-lg">Submit Registration</button>
+            </form>
+            <div id="regFeedback" class="feedback-banner hidden"></div>
           </div>
-          <div id="callupBannerText" class="text-sm sm:text-base font-extrabold text-white drop-shadow">
-            YOUR SQUAD IS ON DECK!
+
+          <div class="card">
+            <div class="card-header">
+              <h3>🔎 Check Squad Status &amp; Pass</h3>
+            </div>
+            <p class="help-text">Already registered via the QR link or paired from the Solo/Duo pool? Search your Squad Name, Squad ID, or GUC ID.</p>
+            <div class="search-bar">
+              <input type="text" id="publicSearchInput" placeholder="Search Squad Name, SQ-101, or GUC ID..." />
+              <button id="publicSearchBtn" class="btn btn-secondary" type="button">Find Squad</button>
+            </div>
+            <div id="publicSearchResults" class="search-results"></div>
+
+            <hr class="divider" />
+            <h4>How Squad Formation &amp; Check-In Works</h4>
+            <ul class="clean-list">
+              <li><strong>Maximum 3 Players per Squad:</strong> Each player takes 1 dedicated zone (Zone 1 Buzzer, Zone 2 Sprint, or Zone 3 Vault) during the 120-second round.</li>
+              <li><strong>Automatic Solo &amp; Duo Pairing:</strong> Registering alone (Solo) or with a friend (Duo) places you in the live Matchmaking Pool. As soon as <code>2 + 1</code> or <code>1 + 1 + 1</code> players match, the system creates a 3-player Trio automatically!</li>
+              <li><strong>Pre-Registered Check-In:</strong> If you registered online/at the Dec 13–15 booth, visit the Social Hub Check-In Desk on <strong>Wednesday, Dec 16</strong> to activate your squad into the live arena queue.</li>
+            </ul>
           </div>
         </div>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <button onclick="playCallupChime()" class="touch-target px-3 py-1.5 rounded-xl bg-slate-950/85 text-amber-300 text-xs font-bold hover:bg-slate-950 transition">
-          Replay Chime
-        </button>
-        <button onclick="dismissCallupBanner()" class="touch-target px-3.5 py-1.5 rounded-xl bg-white text-slate-950 text-xs font-black hover:bg-amber-100 transition">
-          Acknowledge
-        </button>
+
+      <!-- SUBTAB: LIVE QUEUE & MATCHMAKING POOL -->
+      <div id="tabQueue" class="subtab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>📋 Checked-In Arena Queue (Ready to Play)</h3>
+              <span id="queueCountBadge" class="badge-info">0 Squads</span>
+            </div>
+            <div id="publicQueueList" class="list-stack"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>🧩 Solo &amp; Duo Auto-Matchmaking Pool</h3>
+              <span id="poolCountBadge" class="badge-warn">0 Waiting</span>
+            </div>
+            <p class="help-text">Players waiting to be auto-paired into a 3-player Trio squad:</p>
+            <div id="publicPoolList" class="list-stack"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB: LEADERBOARD & TOP 4 BRACKET -->
+      <div id="tabLeaderboard" class="subtab-panel">
+        <div class="card mb-20">
+          <div class="card-header">
+            <h3>🏆 Thursday Dec 17 — Top 4 Sudden-Death Finals Bracket</h3>
+            <span class="badge-gold">3:30 PM – 5:00 PM (5:15 PM Cutoff)</span>
+          </div>
+          <div class="bracket-grid">
+            <div class="bracket-col">
+              <h4>Semifinal 1 (Seed #1 vs Seed #4)</h4>
+              <div class="bracket-match">
+                <div class="b-slot"><span class="seed">#1</span> <span id="b_SF1_A_name">TBD (Top Qualifier)</span> <strong id="b_SF1_A_score">0</strong></div>
+                <div class="b-slot"><span class="seed">#4</span> <span id="b_SF1_B_name">TBD (4th Qualifier)</span> <strong id="b_SF1_B_score">0</strong></div>
+              </div>
+            </div>
+            <div class="bracket-col">
+              <h4>Semifinal 2 (Seed #2 vs Seed #3)</h4>
+              <div class="bracket-match">
+                <div class="b-slot"><span class="seed">#2</span> <span id="b_SF2_A_name">TBD (2nd Qualifier)</span> <strong id="b_SF2_A_score">0</strong></div>
+                <div class="b-slot"><span class="seed">#3</span> <span id="b_SF2_B_name">TBD (3rd Qualifier)</span> <strong id="b_SF2_B_score">0</strong></div>
+              </div>
+            </div>
+            <div class="bracket-col">
+              <h4>👑 Championship Grand Final</h4>
+              <div class="bracket-match final-box">
+                <div class="b-slot"><span class="seed">SF1</span> <span id="b_FINAL_A_name">SF1 Winner</span> <strong id="b_FINAL_A_score">0</strong></div>
+                <div class="b-slot"><span class="seed">SF2</span> <span id="b_FINAL_B_name">SF2 Winner</span> <strong id="b_FINAL_B_score">0</strong></div>
+              </div>
+              <div id="championBanner" class="champion-banner hidden">🥇 WINTER SHOWDOWN CHAMPION: <span id="championName">—</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>📊 Live Qualifying Standings (Top 4 Advance to Thu Dec 17 Finals)</h3>
+            <span id="rankedCountBadge" class="badge-info">0 Scored Squads</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Squad</th>
+                  <th>3-Player Roster</th>
+                  <th>Z1 Buzzer</th>
+                  <th>Z2 Agility</th>
+                  <th>Z3 Vault</th>
+                  <th>Win Bonus</th>
+                  <th>Total Pts</th>
+                  <th>Tiebreak Time</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboardBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB: RULES & SCHEDULE -->
+      <div id="tabRules" class="subtab-panel">
+        <div class="grid-3 mb-20">
+          <div class="card zone-card">
+            <span class="zone-num">ZONE 1 • PLAYER 1</span>
+            <h3>⚡ Buzzer Blitz</h3>
+            <p>1v1 rapid-fire 10-question duel on synchronized digital buzzers (pop culture, audio clips, campus trivia, logic riddles).</p>
+            <ul class="clean-list">
+              <li><strong>+15 pts</strong> per correct buzz</li>
+              <li><strong>-5 pts</strong> per wrong buzz</li>
+              <li><strong>+10 pts</strong> opponent steal</li>
+              <li><strong>2x Multiplier</strong> during Sunset Zone Hour</li>
+            </ul>
+          </div>
+          <div class="card zone-card">
+            <span class="zone-num">ZONE 2 • PLAYER 2</span>
+            <h3>🏃 Agility &amp; Precision Sprint</h3>
+            <p>Parallel 7m taped lanes: 5-cone slalom weave, 3-ball target bucket drop, and 6-cup pyramid stack &amp; collapse.</p>
+            <ul class="clean-list">
+              <li><strong>+60 pts</strong> completion base</li>
+              <li><strong>+1 pt</strong> per 2s remaining (<strong>-2s</strong> per cone fault)</li>
+              <li><strong>+15 pts</strong> First-Finish race winner bonus</li>
+              <li><strong>2x Multiplier</strong> during Sunset Zone Hour</li>
+            </ul>
+          </div>
+          <div class="card zone-card">
+            <span class="zone-num">ZONE 3 • PLAYER 3</span>
+            <h3>🔐 The IEEE Vault</h3>
+            <p>Side-by-side 1v1 stations separated by a divider using 40 non-repeating 4-step cipher mission cards.</p>
+            <ul class="clean-list">
+              <li><strong>+15 pts</strong> per solved digit (up to 4 digits)</li>
+              <li><strong>+15 pts</strong> full 4-digit unlock bonus (<strong>-5 pts</strong> wrong guess)</li>
+              <li><strong>+1 pt</strong> per 2s remaining + <strong>+15 pts</strong> First-Unlock bonus</li>
+              <li><strong>2x Multiplier</strong> during Sunset Zone Hour</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>📅 Official Event Schedule (Social Hub, GUC)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>Time Window</th>
+                  <th>Phase</th>
+                  <th>Operational Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Sun Dec 13 – Tue Dec 15</strong></td>
+                  <td>Normal Hours</td>
+                  <td>Social Hub Promo Booth</td>
+                  <td>10-second buzzer teaser challenge, QR squad registration, and Booth Head-Start / Sponsor Freeze tokens.</td>
+                </tr>
+                <tr>
+                  <td><strong>Wed Dec 16, 2026</strong></td>
+                  <td>3:15 PM – 3:30 PM</td>
+                  <td>Doors Open &amp; Check-In</td>
+                  <td>Pre-registered trio check-in + on-site walk-in trio/duo/solo registration &amp; auto-pairing.</td>
+                </tr>
+                <tr>
+                  <td><strong>Wed Dec 16, 2026</strong></td>
+                  <td>3:30 PM – 6:30 PM</td>
+                  <td>Open Qualifying Rounds</td>
+                  <td>Simultaneous 120-second 3-zone 1v1 matches (+25 pt Trio Match Win Bonus).</td>
+                </tr>
+                <tr>
+                  <td><strong>Wed Dec 16, 2026</strong></td>
+                  <td>6:30 PM – 7:30 PM</td>
+                  <td>Sunset 2x Bonus Hour</td>
+                  <td>Double points active on the featured Sunset Zone before Day 1 wrap-up (8:00 PM hard max).</td>
+                </tr>
+                <tr>
+                  <td><strong>Thu Dec 17, 2026</strong></td>
+                  <td>3:00 PM – 3:30 PM</td>
+                  <td>Overflow Qualifiers</td>
+                  <td>Final qualifying runs before locking Top 4 seeds.</td>
+                </tr>
+                <tr>
+                  <td><strong>Thu Dec 17, 2026</strong></td>
+                  <td>3:30 PM – 5:00 PM</td>
+                  <td>Top 4 Finals &amp; Awards</td>
+                  <td>Semifinals (#1 vs #4, #2 vs #3), Championship Grand Final, Awards, and 5:15 PM hard venue teardown.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 2: DEDICATED MOBILE 1V1 BUZZER TERMINAL (ZONE 1 / FINISH)
+         ========================================================= -->
+    <section id="buzzerView" class="view-section">
+      <div class="card buzzer-container">
+        <div class="card-header">
+          <h3>🔔 Synchronized Live 1v1 Buzzer Terminal</h3>
+          <span id="buzzerLockStatus" class="badge-info">OPEN — READY FOR BUZZ</span>
+        </div>
+        <p class="help-text">
+          Open this tab on the Zone 1 tablets/phones (or finish buzzers). When either side presses their buzzer, Firebase locks out the opponent across all devices in real time.
+        </p>
+
+        <div class="buzzer-pads">
+          <button id="buzzBtnA" class="buzz-pad pad-a" type="button">
+            <span class="pad-lane">LANE A • TEAM A</span>
+            <strong id="padATeam">Awaiting Squad A</strong>
+            <span class="pad-cta">TAP TO BUZZ IN</span>
+          </button>
+
+          <button id="buzzBtnB" class="buzz-pad pad-b" type="button">
+            <span class="pad-lane">LANE B • TEAM B</span>
+            <strong id="padBTeam">Awaiting Squad B</strong>
+            <span class="pad-cta">TAP TO BUZZ IN</span>
+          </button>
+        </div>
+
+        <div id="buzzerWinnerBanner" class="buzzer-result hidden">
+          <div id="buzzerWinnerText">TEAM A BUZZED FIRST!</div>
+          <small id="buzzerTimestampText"></small>
+        </div>
+
+        <div class="buzzer-ref-controls">
+          <button id="buzzerResetBtn" class="btn btn-secondary" type="button">🔄 Reset Buzzer for Next Question</button>
+          <button id="buzzerTestSoundBtn" class="btn btn-ghost" type="button">🔊 Test Buzzer Audio</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 3: STAFF COMMAND CENTER (REFEREE, CHECK-IN, QUEUE, SCORING)
+         ========================================================= -->
+    <section id="staffView" class="view-section">
+      <!-- PIN GATE -->
+      <div id="staffPinGate" class="card pin-gate">
+        <h3>🛡️ IEEE GUC Staff Command Center</h3>
+        <p class="help-text">Enter the Staff PIN to control the 120s master clock, check in pre-registered squads, pair solos/duos, score Zones 1–3, and manage the Top 4 Finals.</p>
+        <div class="pin-row">
+          <input type="password" id="staffPinInput" placeholder="Enter Staff PIN (Default: 2026)" maxlength="12" />
+          <button id="staffUnlockBtn" class="btn btn-primary" type="button">Unlock Console</button>
+        </div>
+        <p id="pinErrorMsg" class="error-text hidden">Incorrect PIN. Default Staff PIN is 2026.</p>
+      </div>
+
+      <!-- UNLOCKED STAFF CONSOLE -->
+      <div id="staffConsole" class="hidden">
+        <div class="staff-topbar">
+          <div class="subtabs">
+            <button class="staff-tab-btn active" data-stafftab="stArena" type="button">⏱️ 1. Arena Timer &amp; Live Refereeing</button>
+            <button class="staff-tab-btn" data-stafftab="stCheckin" type="button">✅ 2. Check-In Desk &amp; Solo/Duo Pairing</button>
+            <button class="staff-tab-btn" data-stafftab="stScoring" type="button">🧮 3. 3-Zone Automated Scorekeeper</button>
+            <button class="staff-tab-btn" data-stafftab="stFinals" type="button">🏆 4. Top 4 Finals &amp; Event Config</button>
+          </div>
+          <button id="staffLockBtn" class="btn btn-ghost btn-sm" type="button">🔒 Lock</button>
+        </div>
+
+        <!-- STAFF TAB 1: ARENA TIMER & QUEUE LOADER -->
+        <div id="stArena" class="staff-panel active">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>⏱️ Master 120-Second Clock Control</h3>
+                <span class="badge-info">Syncs All Devices</span>
+              </div>
+              <p class="help-text">Starting, pausing, or resetting updates the server timestamp in Firebase so every referee phone and stage display counts down in lockstep.</p>
+              <div class="btn-group-wrap">
+                <button id="timerStartBtn" class="btn btn-success btn-lg" type="button">▶️ Start 120s Round</button>
+                <button id="timerPauseBtn" class="btn btn-warn" type="button">⏸️ Pause</button>
+                <button id="timerResetBtn" class="btn btn-danger" type="button">⏹️ Reset to 120s</button>
+              </div>
+
+              <hr class="divider" />
+              <h4>🌅 Sunset 2x Bonus Zone Selector</h4>
+              <div class="form-row">
+                <label>Active Sunset 2x Zone (6:30–7:30 PM)
+                  <select id="sunsetZoneSelect">
+                    <option value="None">None (Standard 1x Scoring)</option>
+                    <option value="Zone 1">Zone 1 — Buzzer Blitz (2x Points)</option>
+                    <option value="Zone 2">Zone 2 — Agility Sprint (2x Points)</option>
+                    <option value="Zone 3">Zone 3 — The IEEE Vault (2x Points)</option>
+                  </select>
+                </label>
+                <label>Match Stage Label
+                  <select id="matchStageSelect">
+                    <option value="QUALIFIER">Qualifier Round</option>
+                    <option value="SEMIFINAL 1">Top 4 Semifinal 1 (#1 vs #4)</option>
+                    <option value="SEMIFINAL 2">Top 4 Semifinal 2 (#2 vs #3)</option>
+                    <option value="GRAND FINAL">Championship Grand Final</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>⚔️ Next Match Queue Dispatcher</h3>
+                <button id="autoLoadNextBtn" class="btn btn-primary btn-sm" type="button">⚡ Auto-Load Next 2 Queued</button>
+              </div>
+              <div class="form-row">
+                <label>Lane A (Team A)
+                  <select id="selectTeamA"></select>
+                </label>
+                <label>Lane B (Team B)
+                  <select id="selectTeamB"></select>
+                </label>
+              </div>
+              <div class="btn-group-wrap mt-12">
+                <button id="setArenaMatchBtn" class="btn btn-secondary" type="button">📢 Push Match to Live Arena &amp; Reset Clock</button>
+              </div>
+
+              <hr class="divider" />
+              <h4>Quick Zone 1 Referee Buzzer Actions</h4>
+              <div class="quick-z1-grid">
+                <div>
+                  <strong>Lane A (<span id="qz1NameA">Team A</span>)</strong>
+                  <div class="btn-group-wrap mt-8">
+                    <button class="btn btn-success btn-sm" data-z1="A:correct" type="button">+15 Correct</button>
+                    <button class="btn btn-danger btn-sm" data-z1="A:wrong" type="button">-5 Wrong</button>
+                    <button class="btn btn-info btn-sm" data-z1="A:steal" type="button">+10 Steal</button>
+                  </div>
+                </div>
+                <div>
+                  <strong>Lane B (<span id="qz1NameB">Team B</span>)</strong>
+                  <div class="btn-group-wrap mt-8">
+                    <button class="btn btn-success btn-sm" data-z1="B:correct" type="button">+15 Correct</button>
+                    <button class="btn btn-danger btn-sm" data-z1="B:wrong" type="button">-5 Wrong</button>
+                    <button class="btn btn-info btn-sm" data-z1="B:steal" type="button">+10 Steal</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAFF TAB 2: CHECK-IN DESK & SOLO/DUO POOL -->
+        <div id="stCheckin" class="staff-panel">
+          <div class="grid-2 mb-20">
+            <div class="card">
+              <div class="card-header">
+                <h3>🎟️ Pre-Registered Squads (Awaiting Check-In)</h3>
+                <span id="preRegCountBadge" class="badge-warn">0 Pending</span>
+              </div>
+              <p class="help-text">Squads that signed up via the QR link / Dec 13–15 booth. Click <strong>Check In &amp; Queue</strong> when all 3 teammates arrive at the Social Hub desk.</p>
+              <input type="text" id="checkinFilterInput" class="mb-12" placeholder="Filter pre-registered squads by name or GUC ID..." />
+              <div id="preRegList" class="list-stack"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>🧩 Solo &amp; Duo Matchmaking Pool</h3>
+                <button id="forcePairBtn" class="btn btn-primary btn-sm" type="button">🔗 Run Auto-Pair Now</button>
+              </div>
+              <p class="help-text">System automatically pairs <code>Duo (2) + Solo (1)</code> or <code>3 Solos</code> into a 3-player Trio and places them in the queue.</p>
+              <div id="staffPoolList" class="list-stack"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>📋 All Squads Roster &amp; Queue Order</h3>
+              <span id="allSquadsCountBadge" class="badge-info">0 Total</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Squad Name</th>
+                    <th>3-Player Trio (Z1 / Z2 / Z3)</th>
+                    <th>Channel</th>
+                    <th>Power-Up</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="allSquadsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAFF TAB 3: AUTOMATED 3-ZONE SCOREKEEPER -->
+        <div id="stScoring" class="staff-panel">
+          <div class="card">
+            <div class="card-header">
+              <h3>🧮 Live 3-Zone Automated Score Calculator &amp; Match Submitter</h3>
+              <span id="scoringSunsetNote" class="badge-info">Sunset Zone: None</span>
+            </div>
+            <p class="help-text">
+              Zone 1 button clicks sync live; enter Zone 2 Agility and Zone 3 Vault results below. The engine automatically computes speed bonuses (<code>+1 pt / 2s</code>), cone penalties (<code>-2s</code>), Power-Up time bonuses, Sunset 2x multiplier, and the <code>+25 pt</code> Trio Match Win Bonus.
+            </p>
+
+            <div class="scoring-grid">
+              <!-- TEAM A SCORING CARD -->
+              <div class="score-col side-a-border">
+                <h4>LANE A: <span id="scNameA">Team A</span></h4>
+                <div class="score-block">
+                  <h5>⚡ Zone 1: Buzzer Blitz</h5>
+                  <div class="form-row-3">
+                    <label>Correct (+15)<input type="number" id="a_z1_correct" min="0" max="15" value="0" /></label>
+                    <label>Wrong (-5)<input type="number" id="a_z1_wrong" min="0" max="15" value="0" /></label>
+                    <label>Steals (+10)<input type="number" id="a_z1_steal" min="0" max="15" value="0" /></label>
+                  </div>
+                  <div class="zone-subtotal">Zone 1 Score: <strong id="a_z1_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🏃 Zone 2: Agility Sprint</h5>
+                  <div class="form-row-3">
+                    <label>Completed (+60)
+                      <select id="a_z2_done">
+                        <option value="0">No (DNF)</option>
+                        <option value="1">Yes (+60)</option>
+                      </select>
+                    </label>
+                    <label>Sec Remaining<input type="number" id="a_z2_rem" min="0" max="120" value="0" /></label>
+                    <label>Cone Faults (-2s)<input type="number" id="a_z2_faults" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="a_z2_first" /> First to Finish Zone 2 (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 2 Score: <strong id="a_z2_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🔐 Zone 3: The IEEE Vault</h5>
+                  <div class="form-row-3">
+                    <label>Digits Solved (0–4)<input type="number" id="a_z3_digits" min="0" max="4" value="0" /></label>
+                    <label>Sec Remaining<input type="number" id="a_z3_rem" min="0" max="120" value="0" /></label>
+                    <label>Wrong Locks (-5)<input type="number" id="a_z3_wrong" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="a_z3_first" /> First to Unlock 4-Digit Vault (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 3 Score: <strong id="a_z3_pts">0</strong> pts</div>
+                </div>
+
+                <div class="grand-box">
+                  <div>Match Win Bonus: <strong id="a_win_bonus">0</strong> pts</div>
+                  <div class="grand-num">TOTAL: <span id="a_grand_total">0</span> pts</div>
+                </div>
+              </div>
+
+              <!-- TEAM B SCORING CARD -->
+              <div class="score-col side-b-border">
+                <h4>LANE B: <span id="scNameB">Team B</span></h4>
+                <div class="score-block">
+                  <h5>⚡ Zone 1: Buzzer Blitz</h5>
+                  <div class="form-row-3">
+                    <label>Correct (+15)<input type="number" id="b_z1_correct" min="0" max="15" value="0" /></label>
+                    <label>Wrong (-5)<input type="number" id="b_z1_wrong" min="0" max="15" value="0" /></label>
+                    <label>Steals (+10)<input type="number" id="b_z1_steal" min="0" max="15" value="0" /></label>
+                  </div>
+                  <div class="zone-subtotal">Zone 1 Score: <strong id="b_z1_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🏃 Zone 2: Agility Sprint</h5>
+                  <div class="form-row-3">
+                    <label>Completed (+60)
+                      <select id="b_z2_done">
+                        <option value="0">No (DNF)</option>
+                        <option value="1">Yes (+60)</option>
+                      </select>
+                    </label>
+                    <label>Sec Remaining<input type="number" id="b_z2_rem" min="0" max="120" value="0" /></label>
+                    <label>Cone Faults (-2s)<input type="number" id="b_z2_faults" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="b_z2_first" /> First to Finish Zone 2 (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 2 Score: <strong id="b_z2_pts">0</strong> pts</div>
+                </div>
+
+                <div class="score-block">
+                  <h5>🔐 Zone 3: The IEEE Vault</h5>
+                  <div class="form-row-3">
+                    <label>Digits Solved (0–4)<input type="number" id="b_z3_digits" min="0" max="4" value="0" /></label>
+                    <label>Sec Remaining<input type="number" id="b_z3_rem" min="0" max="120" value="0" /></label>
+                    <label>Wrong Locks (-5)<input type="number" id="b_z3_wrong" min="0" max="20" value="0" /></label>
+                  </div>
+                  <label class="checkbox-line"><input type="checkbox" id="b_z3_first" /> First to Unlock 4-Digit Vault (+15 pts)</label>
+                  <div class="zone-subtotal">Zone 3 Score: <strong id="b_z3_pts">0</strong> pts</div>
+                </div>
+
+                <div class="grand-box">
+                  <div>Match Win Bonus: <strong id="b_win_bonus">0</strong> pts</div>
+                  <div class="grand-num">TOTAL: <span id="b_grand_total">0</span> pts</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-group-wrap mt-20">
+              <button id="commitMatchScoreBtn" class="btn btn-primary btn-lg" type="button">💾 Commit Official Match Result &amp; Update Leaderboard</button>
+              <button id="clearScoreInputsBtn" class="btn btn-ghost" type="button">Clear Score Inputs</button>
+            </div>
+            <div id="scoreFeedback" class="feedback-banner hidden"></div>
+          </div>
+        </div>
+
+        <!-- STAFF TAB 4: TOP 4 FINALS & SYSTEM SETTINGS -->
+        <div id="stFinals" class="staff-panel">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>🏆 Thursday Dec 17 — Top 4 Finals Controller</h3>
+                <button id="seedTop4Btn" class="btn btn-primary btn-sm" type="button">⚡ Seed Top 4 from Leaderboard</button>
+              </div>
+              <p class="help-text">Locks the Top 4 qualifying squads into Semifinal 1 (#1 vs #4) and Semifinal 2 (#2 vs #3), then lets you record Finals scores and crown the Champion.</p>
+
+              <div class="stack-form">
+                <div class="form-row">
+                  <label>SF1 Seed #1 <input type="text" id="f_SF1_A_name" /></label>
+                  <label>SF1 Seed #1 Score <input type="number" id="f_SF1_A_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>SF1 Seed #4 <input type="text" id="f_SF1_B_name" /></label>
+                  <label>SF1 Seed #4 Score <input type="number" id="f_SF1_B_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>SF2 Seed #2 <input type="text" id="f_SF2_A_name" /></label>
+                  <label>SF2 Seed #2 Score <input type="number" id="f_SF2_A_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>SF2 Seed #3 <input type="text" id="f_SF2_B_name" /></label>
+                  <label>SF2 Seed #3 Score <input type="number" id="f_SF2_B_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>Grand Final A (SF1 Winner) <input type="text" id="f_FINAL_A_name" /></label>
+                  <label>Final A Score <input type="number" id="f_FINAL_A_score" value="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label>Grand Final B (SF2 Winner) <input type="text" id="f_FINAL_B_name" /></label>
+                  <label>Final B Score <input type="number" id="f_FINAL_B_score" value="0" /></label>
+                </div>
+                <button id="saveBracketBtn" class="btn btn-success" type="button">💾 Save &amp; Publish Finals Bracket</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>⚙️ Live Ticker, Firebase &amp; Data Tools</h3>
+              </div>
+              <label>Top Arena Ticker Message
+                <input type="text" id="configTickerInput" />
+              </label>
+              <div class="btn-group-wrap mt-12">
+                <button id="saveTickerBtn" class="btn btn-secondary" type="button">Update Ticker</button>
+                <button id="openFirebaseModalBtn" class="btn btn-primary" type="button">🔥 Configure Firebase Backend</button>
+              </div>
+
+              <hr class="divider" />
+              <h4>Backup &amp; Sample Data</h4>
+              <p class="help-text">Export all squads &amp; match logs as JSON, or load sample GUC squads to test the queue &amp; scoreboard.</p>
+              <div class="btn-group-wrap">
+                <button id="loadDemoDataBtn" class="btn btn-secondary btn-sm" type="button">🧪 Load Sample Dec 16 Squads</button>
+                <button id="exportJsonBtn" class="btn btn-ghost btn-sm" type="button">⬇️ Export Backup JSON</button>
+                <button id="resetAllDataBtn" class="btn btn-danger btn-sm" type="button">🗑️ Clear Local Demo Data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FIREBASE CONFIGURATION MODAL -->
+  <div id="firebaseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fbModalTitle">
+    <div class="modal-card">
+      <div class="card-header">
+        <h3 id="fbModalTitle">🔥 Connect Firebase Realtime Database</h3>
+        <button id="closeFirebaseModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <p class="help-text">
+        Paste your Firebase Web App config object (from <strong>Firebase Console → Project Settings → Your Apps</strong>) or edit <code>firebase-config.js</code> in your GitHub repository so all phones and laptops sync live!
+      </p>
+      <textarea id="firebaseConfigTextarea" rows="9" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "your-project.firebaseapp.com",
+  "databaseURL": "https://your-project-default-rtdb.firebaseio.com",
+  "projectId": "your-project",
+  "storageBucket": "your-project.firebasestorage.app",
+  "messagingSenderId": "123456789",
+  "appId": "1:123456789:web:abcdef"
+}'></textarea>
+      <div class="btn-group-wrap mt-12">
+        <button id="saveFirebaseConfigBtn" class="btn btn-primary" type="button">Save &amp; Connect Live Backend</button>
+        <button id="clearFirebaseConfigBtn" class="btn btn-ghost" type="button">Use Local Demo Mode</button>
       </div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- TOP HEADER & PERSISTENT SYNCHRONIZED ARENA TIMER STRIP                -->
-  <!-- ===================================================================== -->
-  <header class="app-layer sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-sky-400/25">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
-      <!-- Brand Identity -->
-      <div class="flex items-center gap-2.5">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-sky-500/30 shrink-0">
-          ❄
-        </div>
-        <div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-black tracking-tight text-white leading-none">
-              WINTER SHOWDOWN
-            </h1>
-            <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/35">
-              IEEE GUC
-            </span>
-          </div>
-          <p class="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
-            <span id="connDot" class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-            <span id="connStatusText">🟡 Local Demo Mode</span>
-            <span class="text-slate-600">•</span>
-            <span id="authBadgeText" class="text-slate-400">Guest</span>
-            <span class="text-slate-600">•</span>
-            <span>Social Hub • Dec 9–10</span>
-          </p>
-        </div>
-      </div>
-
-      <!-- Persistent Synchronized Arena Timer Strip -->
-      <div class="flex items-center gap-2.5 bg-slate-900/95 border border-sky-400/35 rounded-2xl px-3 py-1.5 shadow-inner">
-        <div class="text-left max-w-[125px] sm:max-w-[180px]">
-          <div id="stripMatchLabel" class="text-[10px] font-black uppercase tracking-wider text-sky-400 truncate">
-            ZONE 1 • ROUND 1
-          </div>
-          <div id="stripTimerState" class="text-[10px] font-extrabold text-slate-400 leading-tight">
-            READY
-          </div>
-        </div>
-        <div id="stripTimerClock" class="font-mono-num text-xl sm:text-2xl font-black text-cyan-300 tracking-tight px-1">
-          02:00.0
-        </div>
-        <button onclick="openStageFullscreen()" class="touch-target px-2.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-xs font-black flex items-center gap-1 transition" title="Project Full-Screen Stage Timer">
-          <span>⛶</span>
-          <span class="hidden md:inline">Stage</span>
-        </button>
-      </div>
-
-      <!-- Global Utility Buttons -->
-      <div class="flex items-center gap-1.5 sm:gap-2">
-        <button id="soundToggleBtn" onclick="toggleAudioArm()" class="touch-target px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 border border-sky-400/30 text-xs font-bold text-sky-300 hover:bg-slate-800 flex items-center gap-1.5 transition" title="Toggle Sound Effects">
-          <span id="soundIcon">🔊</span>
-          <span class="hidden sm:inline" id="soundLabel">Audio</span>
-        </button>
-
-        <button id="staffGateBtn" onclick="openStaffAuthModal()" class="touch-target px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 border border-amber-400/35 text-xs font-bold text-amber-300 hover:bg-slate-800 flex items-center gap-1.5 transition">
-          <span id="staffLockIcon">🔒</span>
-          <span id="staffLockLabel">Staff Unlock</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Role-Isolated Navigation Bar -->
-    <nav class="bg-slate-900/85 border-t border-sky-400/15">
-      <div class="max-w-7xl mx-auto px-2 sm:px-6 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1.5" id="mainNav">
-        <!-- Public Attendee Tabs -->
-        <button data-tab="pass" onclick="switchTab('pass')" class="nav-btn touch-target shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black transition bg-sky-500 text-slate-950 shadow">
-          🎫 Register &amp; My Pass
-        </button>
-        <button data-tab="buzzer" onclick="switchTab('buzzer')" class="nav-btn touch-target shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-300 hover:bg-slate-800">
-          🚨 Zone 1 Live Buzzer &amp; Queue <span id="navQueueBadge" class="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-slate-800 text-sky-300">0</span>
-        </button>
-        <button data-tab="leaderboard" onclick="switchTab('leaderboard')" class="nav-btn touch-target shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-300 hover:bg-slate-800">
-          🏆 Live Leaderboard
-        </button>
-
-        <!-- Staff / Admin Command Center Tabs -->
-        <button data-staff-only data-tab="arena" onclick="switchTab('arena')" class="staff-only nav-btn touch-target shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-amber-300 hover:bg-slate-800 border border-amber-400/30">
-          ⚡ Arena &amp; 3-Zone Scorer
-        </button>
-        <button data-staff-only data-tab="desk" onclick="switchTab('desk')" class="staff-only nav-btn touch-target shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-amber-300 hover:bg-slate-800 border border-amber-400/30">
-          ⏳ Queue &amp; Check-In Desk
-        </button>
-        <button data-staff-only data-tab="finale" onclick="switchTab('finale')" class="staff-only nav-btn touch-target shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-amber-300 hover:bg-slate-800 border border-amber-400/30">
-          👑 Top 4 Finale
-        </button>
-        <button data-staff-only data-tab="setup" onclick="switchTab('setup')" class="staff-only nav-btn touch-target shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-amber-300 hover:bg-slate-800 border border-amber-400/30">
-          ⚙️ Timeline &amp; Firebase Setup
-        </button>
-      </div>
-    </nav>
-  </header>
-
-  <!-- ===================================================================== -->
-  <!-- MAIN APPLICATION CONTAINER                                            -->
-  <!-- ===================================================================== -->
-  <main class="app-layer flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-6">
-
-    <!-- Toast Notification Banner -->
-    <div id="toastBox" class="hidden fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-slate-900 border border-sky-400/60 text-slate-100 px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3">
-      <span id="toastMsg" class="text-xs sm:text-sm font-semibold">Saved</span>
-      <button onclick="hideToast()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1">✕</button>
-    </div>
-
-    <!-- =================================================================== -->
-    <!-- TAB 1 (PUBLIC): REGISTER & MY SQUAD PASS                            -->
-    <!-- =================================================================== -->
-    <section id="tab-pass" class="tab-panel space-y-5">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Squad Registration Form -->
-        <div class="lg:col-span-6 frosted-card rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4">
-          <div class="border-b border-sky-400/15 pb-3">
-            <span class="px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">
-              DEC 9–10 • GUC SOCIAL HUB
-            </span>
-            <h2 class="text-lg sm:text-xl font-black text-white mt-1.5">Register Your Showdown Squad</h2>
-            <p class="text-xs text-slate-400 mt-0.5">
-              Enter 2–4 teammates to generate your live <strong class="text-sky-300">Winter Showdown Squad Pass</strong> &amp; unlock your phone's Zone 1 buzzer.
-            </p>
-          </div>
-
-          <form id="squadRegisterForm" onsubmit="handleSquadRegistration(event)" class="space-y-3.5">
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-              <div class="sm:col-span-8">
-                <label class="block text-xs font-bold text-sky-300 mb-1">Squad Name *</label>
-                <input id="regSquadName" type="text" required placeholder="e.g. FrostByte Titans" class="touch-target w-full rounded-xl bg-slate-950/90 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none" />
-              </div>
-              <div class="sm:col-span-4">
-                <label class="block text-xs font-bold text-sky-300 mb-1">Squad Emblem</label>
-                <select id="regSquadEmoji" class="touch-target w-full rounded-xl bg-slate-950/90 border border-slate-700 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none">
-                  <option value="❄️">❄️ Snowflake</option>
-                  <option value="⚡">⚡ Glacier Volt</option>
-                  <option value="🐺">🐺 Arctic Wolf</option>
-                  <option value="🧊">🧊 Sub-Zero</option>
-                  <option value="🔥">🔥 FrostFire</option>
-                  <option value="🛡️">🛡️ Ice Shield</option>
-                  <option value="🚀">🚀 Polar Orbit</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-300 mb-1">Team Motto / Battle Cry (Optional)</label>
-              <input id="regSquadMotto" type="text" placeholder="e.g. Cold circuits, fast reflexes." class="touch-target w-full rounded-xl bg-slate-950/90 border border-slate-700 px-3.5 py-2 text-xs sm:text-sm text-white focus:border-sky-400 focus:outline-none" />
-            </div>
-
-            <!-- Player 1 (Required) -->
-            <div class="p-3 rounded-2xl bg-slate-950/80 border border-sky-400/25 space-y-2">
-              <div class="text-xs font-black text-sky-300">Player 1 (Captain) *</div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input id="regP1Name" type="text" required placeholder="Full Name *" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-                <input id="regP1Id" type="text" required placeholder="GUC ID or Email *" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-              </div>
-            </div>
-
-            <!-- Player 2 (Required) -->
-            <div class="p-3 rounded-2xl bg-slate-950/80 border border-cyan-400/25 space-y-2">
-              <div class="text-xs font-black text-cyan-300">Player 2 *</div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input id="regP2Name" type="text" required placeholder="Full Name *" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-                <input id="regP2Id" type="text" required placeholder="GUC ID or Email *" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-              </div>
-            </div>
-
-            <!-- Player 3 (Optional) -->
-            <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
-              <div class="text-xs font-bold text-slate-300">Player 3 (Optional)</div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input id="regP3Name" type="text" placeholder="Full Name" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-                <input id="regP3Id" type="text" placeholder="GUC ID or Email" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-              </div>
-            </div>
-
-            <!-- Player 4 (Optional) -->
-            <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
-              <div class="text-xs font-bold text-slate-300">Player 4 (Optional)</div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input id="regP4Name" type="text" placeholder="Full Name" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-                <input id="regP4Id" type="text" placeholder="GUC ID or Email" class="touch-target rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white" />
-              </div>
-            </div>
-
-            <button type="submit" class="touch-target w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-blue-500 hover:opacity-95 text-slate-950 font-black text-sm shadow-lg shadow-sky-500/25 transition">
-              🎫 Register Squad &amp; Issue Digital Pass
-            </button>
-          </form>
-        </div>
-
-        <!-- Reclaim Pass Lookup + Digital Squad Pass Card -->
-        <div class="lg:col-span-6 space-y-4">
-          <!-- Reclaim / Lookup Box -->
-          <div class="frosted-card rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-            <div>
-              <h3 class="text-base font-black text-white">Already Registered? Reclaim Your Pass</h3>
-              <p class="text-xs text-slate-400">Type your Squad ID (<code class="text-sky-300">WS-101</code>), Squad Name, or Player Name to bind your phone.</p>
-            </div>
-            <div class="flex gap-2">
-              <input id="passLookupInput" oninput="handlePassLookup()" type="search" placeholder="Search WS-101, squad name, or GUC ID..." class="touch-target flex-1 rounded-xl bg-slate-950/90 border border-sky-400/30 px-3.5 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none" />
-              <select id="passSquadDropdown" onchange="bindMySquad(this.value)" class="touch-target max-w-[170px] rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-bold text-slate-200">
-              </select>
-            </div>
-          </div>
-
-          <!-- Digital Winter Showdown Squad Pass -->
-          <div id="digitalPassContainer" class="rounded-3xl bg-gradient-to-br from-slate-900/95 via-sky-950/75 to-slate-950 border-2 border-sky-400/45 p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-            <div id="passEmptyState" class="text-center py-10 space-y-2">
-              <div class="text-4xl">🎟️</div>
-              <div class="text-base font-black text-white">No Squad Pass Bound Yet</div>
-              <p class="text-xs text-slate-400 max-w-xs mx-auto">
-                Register your squad on the left or select an existing squad above to activate your live Arena Pass &amp; Zone 1 Buzzer.
-              </p>
-            </div>
-
-            <div id="passActiveContent" class="hidden space-y-4">
-              <div class="flex items-start justify-between gap-3 border-b border-sky-400/20 pb-4">
-                <div class="flex items-center gap-3">
-                  <div id="passEmojiBadge" class="w-12 h-12 rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-2xl shrink-0">
-                    ❄️
-                  </div>
-                  <div>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-sky-400">OFFICIAL WINTER SHOWDOWN PASS</span>
-                    <h3 id="passSquadName" class="text-xl sm:text-2xl font-black text-white leading-tight">FrostByte Titans</h3>
-                    <p id="passSquadMotto" class="text-xs text-slate-300 italic mt-0.5">"Cold circuits, fast reflexes."</p>
-                  </div>
-                </div>
-                <div class="text-right shrink-0">
-                  <div id="passSquadId" class="font-mono-num text-sm font-black px-3 py-1 rounded-xl bg-sky-400 text-slate-950 shadow">
-                    WS-101
-                  </div>
-                  <div class="text-[10px] font-bold text-slate-400 mt-1">IEEE GUC</div>
-                </div>
-              </div>
-
-              <!-- Live Status, Queue Position & Total Score -->
-              <div class="grid grid-cols-3 gap-2.5">
-                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 text-center">
-                  <div class="text-[10px] font-bold uppercase text-slate-400">Arena Status</div>
-                  <div id="passStatusBadge" class="text-xs sm:text-sm font-black text-amber-300 mt-1">Queued</div>
-                </div>
-                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 text-center">
-                  <div class="text-[10px] font-bold uppercase text-slate-400">Queue Pos</div>
-                  <div id="passQueuePos" class="font-mono-num text-base sm:text-lg font-black text-white mt-0.5">#1</div>
-                </div>
-                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 text-center">
-                  <div class="text-[10px] font-bold uppercase text-slate-400">Total Points</div>
-                  <div id="passTotalScore" class="font-mono-num text-base sm:text-lg font-black text-cyan-300 mt-0.5">0</div>
-                </div>
-              </div>
-
-              <!-- Roster List -->
-              <div class="bg-slate-950/75 rounded-2xl p-3.5 border border-sky-400/15 space-y-1.5">
-                <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Registered Roster</div>
-                <div id="passRosterList" class="space-y-1 text-xs"></div>
-              </div>
-
-              <!-- Quick Action to Jump Straight to Phone Buzzer -->
-              <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
-                <button onclick="switchTab('buzzer')" class="touch-target flex-1 py-3 px-4 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition">
-                  🚨 Open My Zone 1 Live Buzzer →
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 2 (PUBLIC): ZONE 1 PHONE BUZZER & LIVE ARENA QUEUE              -->
-    <!-- =================================================================== -->
-    <section id="tab-buzzer" class="tab-panel hidden space-y-5">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Left 6 Cols: Tactile Phone Buzzer Pad -->
-        <div class="lg:col-span-6 frosted-card rounded-3xl p-5 sm:p-7 shadow-2xl flex flex-col items-center text-center space-y-5">
-          <div class="w-full flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/15 pb-3">
-            <div class="text-left">
-              <span class="text-[10px] font-black uppercase tracking-widest text-sky-400">ZONE 1 • TRIVIA SHOWDOWN</span>
-              <h2 class="text-lg font-black text-white">Live Phone Buzzer Pad</h2>
-            </div>
-            <select id="buzzerSquadSelect" onchange="bindMySquad(this.value)" class="touch-target max-w-[200px] rounded-xl bg-slate-950 border border-sky-400/35 px-3 py-2 text-xs font-bold text-white">
-              <option value="">-- Select Your Squad --</option>
-            </select>
-          </div>
-
-          <!-- Buzzer Armed / Locked Status Pill -->
-          <div id="buzzerStatePill" class="px-4 py-1.5 rounded-full bg-slate-950 border border-slate-700 text-xs font-black uppercase tracking-wider text-slate-400">
-            🔒 BUZZERS LOCKED BY HOST
-          </div>
-
-          <!-- Giant Tactile Circular BUZZ IN Button -->
-          <div class="py-2 flex items-center justify-center">
-            <button id="bigPhoneBuzzerBtn" onclick="pressPhoneBuzzer()" class="w-56 h-56 sm:w-64 sm:h-64 rounded-full bg-slate-800 border-8 border-slate-700 text-slate-400 flex flex-col items-center justify-center select-none transition-all duration-150 shadow-2xl">
-              <span id="bigBuzzerIcon" class="text-4xl sm:text-5xl mb-1">🔒</span>
-              <span id="bigBuzzerMainText" class="text-2xl sm:text-3xl font-black tracking-tight">LOCKED</span>
-              <span id="bigBuzzerSubText" class="text-[11px] font-bold uppercase tracking-wider mt-1 opacity-80">Wait for Question</span>
-            </button>
-          </div>
-
-          <p class="text-xs text-slate-400 max-w-sm">
-            Synchronized via Firebase Server Timestamp (<code class="text-sky-300">ServerValue.TIMESTAMP</code>). First phone tap locks 1st place instantaneously!
-          </p>
-        </div>
-
-        <!-- Right 6 Cols: Live Buzz Order Podium + Arena Queue -->
-        <div class="lg:col-span-6 space-y-5">
-          <!-- Live Buzz Order Podium -->
-          <div class="frosted-card rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-            <div class="flex items-center justify-between">
-              <div>
-                <h3 class="text-base font-black text-white">⚡ Live Buzz-In Order</h3>
-                <p class="text-xs text-slate-400">Exact server-timestamp arrival ranking for current question.</p>
-              </div>
-              <span id="liveBuzzCountBadge" class="font-mono-num px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 text-xs font-black">
-                0 Buzzed
-              </span>
-            </div>
-            <div id="publicBuzzOrderList" class="space-y-2">
-              <div class="text-xs text-slate-500 py-6 text-center">No buzzes recorded for this question yet.</div>
-            </div>
-          </div>
-
-          <!-- Live Arena Queue (Now Playing, On Deck, Up Next) -->
-          <div class="frosted-card rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="text-base font-black text-white">📋 Live Social Hub Queue</h3>
-              <span id="publicQueueTotalBadge" class="font-mono-num px-2.5 py-0.5 rounded-full bg-slate-800 text-sky-300 text-xs font-bold">0 Squads</span>
-            </div>
-            <div id="publicQueueList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 3 (PUBLIC): LIVE LEADERBOARD                                    -->
-    <!-- =================================================================== -->
-    <section id="tab-leaderboard" class="tab-panel hidden space-y-4">
-      <div class="frosted-card rounded-3xl p-4 sm:p-6 shadow-2xl">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 class="text-lg sm:text-xl font-black text-white">Live Winter Showdown Standings</h2>
-            <p class="text-xs text-slate-400">Real-time scores across Zone 1 (Trivia), Zone 2 (2-Min Physical — No Cones), and Zone 3 (Cipher/Escape).</p>
-          </div>
-          <span class="px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-black">
-            👑 Top 4 Advance to Finale
-          </span>
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="border-b border-slate-800 text-[11px] font-black uppercase tracking-wider text-slate-400">
-                <th class="py-3 px-3">Rank</th>
-                <th class="py-3 px-3">Squad</th>
-                <th class="py-3 px-3 text-right">Z1 Trivia</th>
-                <th class="py-3 px-3 text-right">Z2 Physical</th>
-                <th class="py-3 px-3 text-right">Z3 Cipher</th>
-                <th class="py-3 px-3 text-right">Bonus/Pen</th>
-                <th class="py-3 px-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody id="leaderboardBody" class="divide-y divide-slate-800/70 text-xs sm:text-sm"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 4 (STAFF ONLY): ARENA TIMER, ZONE 1 DECK & 3-ZONE SCORER        -->
-    <!-- =================================================================== -->
-    <section data-staff-only id="tab-arena" class="staff-only tab-panel hidden space-y-5">
-      <!-- Master Synchronized Arena Timer Control Card -->
-      <div class="frosted-card rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 border-sky-400/35">
-        <div class="flex flex-col lg:flex-row items-center justify-between gap-4">
-          <!-- Round Title & Presets -->
-          <div class="w-full lg:w-auto space-y-2">
-            <label class="block text-[10px] font-black uppercase tracking-widest text-sky-400">ACTIVE STAGE / ZONE LABEL</label>
-            <input id="staffRoundLabelInput" type="text" value="ZONE 1 • ROUND 1" onchange="updateTimerRoundLabel(this.value)" class="touch-target w-full lg:w-72 rounded-xl bg-slate-950 border border-sky-400/30 px-3.5 py-2 text-xs sm:text-sm font-black text-white focus:border-sky-400 focus:outline-none" />
-            <div class="flex flex-wrap gap-1.5">
-              <button onclick="setTimerPreset(120, '2:00 STANDARD ROUND')" class="touch-target px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-black text-sky-300">2:00 Standard</button>
-              <button onclick="setTimerPreset(90, '1:30 CIPHER TARGET')" class="touch-target px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-black text-violet-300">1:30 Cipher</button>
-              <button onclick="setTimerPreset(180, '3:00 GRAND FINALE')" class="touch-target px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-black text-amber-300">3:00 Finale</button>
-              <button onclick="setTimerPreset(30, '0:30 TIE-BREAKER')" class="touch-target px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-black text-rose-300">0:30 Tie-Break</button>
-            </div>
-          </div>
-
-          <!-- Center Clock Readout -->
-          <div class="text-center">
-            <div id="staffArenaClock" class="font-mono-num text-5xl sm:text-6xl font-black tracking-tight text-cyan-300 drop-shadow">
-              02:00.0
-            </div>
-            <div class="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mt-1">
-              FIREBASE SERVER-SYNCED COUNTDOWN
-            </div>
-          </div>
-
-          <!-- Transport Controls -->
-          <div class="flex flex-wrap items-center justify-center gap-2">
-            <button onclick="startSyncedTimer()" class="touch-target px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20">
-              ▶ Start
-            </button>
-            <button onclick="pauseSyncedTimer()" class="touch-target px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm">
-              ⏸ Pause
-            </button>
-            <button onclick="adjustSyncedTimer(15)" class="touch-target px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs">+15s</button>
-            <button onclick="adjustSyncedTimer(-15)" class="touch-target px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs">-15s</button>
-            <button onclick="resetSyncedTimer()" class="touch-target px-3.5 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-xs">
-              ↺ Reset
-            </button>
-            <button onclick="openStageFullscreen()" class="touch-target px-3.5 py-2.5 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 font-black text-xs">
-              ⛶ Stage
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Zone 1 Host Buzzer Control Deck + 3-Zone Squad Scorer -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Zone 1 Buzzer Control Deck -->
-        <div class="lg:col-span-5 frosted-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div>
-              <span class="text-[10px] font-black uppercase tracking-widest text-sky-400">ZONE 1 HOST CONTROL</span>
-              <h3 class="text-base font-black text-white">Phone Buzzer Control Deck</h3>
-            </div>
-            <span id="staffBuzzerStatusBadge" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-black uppercase">LOCKED</span>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2">
-            <button onclick="setZone1BuzzerArmed(true)" class="touch-target py-2.5 px-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow">
-              🟢 ARM BUZZERS
-            </button>
-            <button onclick="setZone1BuzzerArmed(false)" class="touch-target py-2.5 px-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs">
-              🔒 LOCK
-            </button>
-            <button onclick="clearZone1Buzzes()" class="touch-target py-2.5 px-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 font-black text-xs hover:bg-rose-500/30">
-              🧹 CLEAR
-            </button>
-          </div>
-
-          <div class="space-y-2">
-            <div class="text-xs font-bold text-slate-400">Incoming Phone Buzzes (Instant Trivia Points):</div>
-            <div id="staffBuzzControlList" class="space-y-2 max-h-80 overflow-y-auto">
-              <div class="text-xs text-slate-500 py-8 text-center">Arm buzzers to accept live taps from attendee phones.</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3-Zone Squad Scorer (Cone-Free Zone 2) -->
-        <div class="lg:col-span-7 frosted-card rounded-3xl p-4 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-            <div>
-              <span class="text-[10px] font-black uppercase tracking-widest text-cyan-400">OFFICIAL SCORE SHEET</span>
-              <h3 class="text-base font-black text-white">3-Zone Squad Scorecard</h3>
-            </div>
-            <select id="scorerSquadSelect" onchange="renderSquadScorerPanel()" class="touch-target min-w-[210px] rounded-xl bg-slate-950 border border-sky-400/35 px-3 py-2 text-xs sm:text-sm font-black text-white">
-              <option value="">-- Select Squad to Score --</option>
-            </select>
-          </div>
-
-          <div id="squadScorerBody" class="space-y-4">
-            <div class="text-xs text-slate-400 py-10 text-center">Register or select a squad to update Zone 1, Zone 2, and Zone 3 scores.</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 5 (STAFF ONLY): QUEUE & CHECK-IN DESK                           -->
-    <!-- =================================================================== -->
-    <section data-staff-only id="tab-desk" class="staff-only tab-panel hidden space-y-4">
-      <div class="frosted-card rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-lg font-black text-white">Arena Queue &amp; Squad Dispatch Desk</h2>
-            <p class="text-xs text-slate-400">Move squads between Queued, On Deck (triggers phone alert), In Arena, and Completed.</p>
-          </div>
-          <div class="flex flex-wrap gap-1.5" id="deskFilterPills">
-            <button onclick="setDeskFilter('All')" data-filter="All" class="desk-filter-btn touch-target px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 text-xs font-black">All</button>
-            <button onclick="setDeskFilter('Queued')" data-filter="Queued" class="desk-filter-btn touch-target px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 text-xs font-bold">Queued</button>
-            <button onclick="setDeskFilter('On Deck')" data-filter="On Deck" class="desk-filter-btn touch-target px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 text-xs font-bold">On Deck</button>
-            <button onclick="setDeskFilter('In Arena')" data-filter="In Arena" class="desk-filter-btn touch-target px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 text-xs font-bold">In Arena</button>
-            <button onclick="setDeskFilter('Completed')" data-filter="Completed" class="desk-filter-btn touch-target px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 text-xs font-bold">Completed</button>
-          </div>
-        </div>
-
-        <div id="staffDeskList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 6 (STAFF ONLY): TOP 4 FINALE BRACKET                            -->
-    <!-- =================================================================== -->
-    <section data-staff-only id="tab-finale" class="staff-only tab-panel hidden space-y-5">
-      <div class="frosted-card rounded-3xl p-4 sm:p-6 shadow-xl space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
-            <h2 class="text-lg font-black text-white">Thursday Top 4 Sudden-Death Finale</h2>
-            <p class="text-xs text-slate-400">Dec 10 • Semifinal 1 (#1 vs #4), Semifinal 2 (#2 vs #3) &amp; Championship Final</p>
-          </div>
-          <button onclick="seedTop4Finale()" class="touch-target px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs shadow">
-            🌱 Auto-Seed Top 4 from Leaderboard
-          </button>
-        </div>
-
-        <div id="finaleChampionBanner" class="hidden p-4 rounded-2xl bg-gradient-to-r from-amber-500/20 via-yellow-400/25 to-amber-500/20 border-2 border-amber-400 text-center">
-          <div class="text-xs font-black uppercase tracking-widest text-amber-300">IEEE GUC WINTER SHOWDOWN CHAMPIONS</div>
-          <div id="finaleChampionText" class="text-2xl sm:text-3xl font-black text-white mt-1">🏆 —</div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
-          <!-- Semifinal 1 -->
-          <div class="bg-slate-950/90 border border-sky-400/30 rounded-2xl p-4 space-y-3">
-            <div class="text-xs font-black uppercase text-sky-300">Semifinal 1 • Seed #1 vs Seed #4</div>
-            <div class="space-y-2">
-              <div class="flex gap-2">
-                <input id="sf1T1" type="text" placeholder="Seed #1" onchange="saveFinaleBracket()" class="touch-target flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
-                <input id="sf1S1" type="number" placeholder="0" onchange="saveFinaleBracket()" class="touch-target w-20 rounded-xl bg-slate-900 border border-slate-700 px-2 py-2 text-xs font-mono-num font-black text-center text-sky-300" />
-              </div>
-              <div class="flex gap-2">
-                <input id="sf1T2" type="text" placeholder="Seed #4" onchange="saveFinaleBracket()" class="touch-target flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
-                <input id="sf1S2" type="number" placeholder="0" onchange="saveFinaleBracket()" class="touch-target w-20 rounded-xl bg-slate-900 border border-slate-700 px-2 py-2 text-xs font-mono-num font-black text-center text-sky-300" />
-              </div>
-            </div>
-            <button onclick="advanceFinaleWinner(1)" class="touch-target w-full py-2 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-black hover:bg-sky-500/30">
-              Advance SF1 Winner → Grand Final
-            </button>
-          </div>
-
-          <!-- Semifinal 2 -->
-          <div class="bg-slate-950/90 border border-cyan-400/30 rounded-2xl p-4 space-y-3">
-            <div class="text-xs font-black uppercase text-cyan-300">Semifinal 2 • Seed #2 vs Seed #3</div>
-            <div class="space-y-2">
-              <div class="flex gap-2">
-                <input id="sf2T1" type="text" placeholder="Seed #2" onchange="saveFinaleBracket()" class="touch-target flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
-                <input id="sf2S1" type="number" placeholder="0" onchange="saveFinaleBracket()" class="touch-target w-20 rounded-xl bg-slate-900 border border-slate-700 px-2 py-2 text-xs font-mono-num font-black text-center text-cyan-300" />
-              </div>
-              <div class="flex gap-2">
-                <input id="sf2T2" type="text" placeholder="Seed #3" onchange="saveFinaleBracket()" class="touch-target flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
-                <input id="sf2S2" type="number" placeholder="0" onchange="saveFinaleBracket()" class="touch-target w-20 rounded-xl bg-slate-900 border border-slate-700 px-2 py-2 text-xs font-mono-num font-black text-center text-cyan-300" />
-              </div>
-            </div>
-            <button onclick="advanceFinaleWinner(2)" class="touch-target w-full py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-black hover:bg-cyan-500/30">
-              Advance SF2 Winner → Grand Final
-            </button>
-          </div>
-
-          <!-- Grand Final -->
-          <div class="bg-gradient-to-b from-amber-950/40 to-slate-950 border-2 border-amber-400/50 rounded-2xl p-4 space-y-3">
-            <div class="text-xs font-black uppercase text-amber-300">👑 Championship Grand Final</div>
-            <div class="space-y-2">
-              <div class="flex gap-2">
-                <input id="gfT1" type="text" placeholder="SF1 Winner" onchange="saveFinaleBracket()" class="touch-target flex-1 rounded-xl bg-slate-900 border border-amber-400/30 px-3 py-2 text-xs font-bold text-white" />
-                <input id="gfS1" type="number" placeholder="0" onchange="saveFinaleBracket()" class="touch-target w-20 rounded-xl bg-slate-900 border border-amber-400/30 px-2 py-2 text-xs font-mono-num font-black text-center text-amber-300" />
-              </div>
-              <div class="flex gap-2">
-                <input id="gfT2" type="text" placeholder="SF2 Winner" onchange="saveFinaleBracket()" class="touch-target flex-1 rounded-xl bg-slate-900 border border-amber-400/30 px-3 py-2 text-xs font-bold text-white" />
-                <input id="gfS2" type="number" placeholder="0" onchange="saveFinaleBracket()" class="touch-target w-20 rounded-xl bg-slate-900 border border-amber-400/30 px-2 py-2 text-xs font-mono-num font-black text-center text-amber-300" />
-              </div>
-            </div>
-            <button onclick="crownFinaleChampion()" class="touch-target w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shadow">
-              🏆 Crown Winter Showdown Champion
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 7 (STAFF ONLY): EVENT TIMELINE & FIREBASE SETUP                 -->
-    <!-- =================================================================== -->
-    <section data-staff-only id="tab-setup" class="staff-only tab-panel hidden space-y-5">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Wednesday & Thursday Run-of-Show Timeline -->
-        <div class="lg:col-span-6 frosted-card rounded-3xl p-4 sm:p-6 space-y-3">
-          <div>
-            <h2 class="text-lg font-black text-white">Event Timeline (Wed Dec 9 &amp; Thu Dec 10)</h2>
-            <p class="text-xs text-slate-400">GUC Social Hub Schedule • Tap status badge to toggle Upcoming / Live / Completed.</p>
-          </div>
-          <div id="timelineContainer" class="space-y-2.5"></div>
-        </div>
-
-        <!-- Firebase Realtime Database Config & Admin Operations -->
-        <div class="lg:col-span-6 frosted-card rounded-3xl p-4 sm:p-6 space-y-4">
-          <div>
-            <h2 class="text-lg font-black text-white">Firebase Live Sync &amp; Admin Tools</h2>
-            <p class="text-xs text-slate-400">Paste your Firebase Web Config object to connect live across all Social Hub devices without rebuilding.</p>
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-xs font-bold text-sky-300">Firebase Config JSON / JS Snippet</label>
-            <textarea id="firebaseConfigInput" rows="4" placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"https://...-default-rtdb.firebaseio.com","projectId":"..."}' class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 font-mono-num text-xs text-cyan-200 focus:border-sky-400 focus:outline-none"></textarea>
-            <div class="flex gap-2">
-              <button onclick="saveRuntimeFirebaseConfig()" class="touch-target flex-1 py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs">
-                🔌 Save &amp; Connect Firebase
-              </button>
-              <button onclick="clearRuntimeFirebaseConfig()" class="touch-target px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
-                Reset Override
-              </button>
-            </div>
-          </div>
-
-          <!-- Ready-to-Paste Anti-Tamper Firebase Realtime Database Rules -->
-          <div class="space-y-1.5 pt-2 border-t border-slate-800">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-amber-300">Anti
+  <script type="module" src="app.js"></script>
+</body>
+</html>

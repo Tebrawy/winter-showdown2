@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "winterShowdown": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}
