@@ -2,18 +2,21 @@
   "rules": {
     ".read": "auth != null",
     "eventInfo": {
-      ".write": "auth != null && auth.provider != 'anonymous'"
+      ".write": "auth != null",
+      ".validate": "newData.hasChildren(['title', 'meta', 'about'])"
     },
     "squads": {
       "$squadId": {
-        ".write": "auth != null && (!data.exists() || auth.provider != 'anonymous')"
+        ".write": "auth != null",
+        ".validate": "!newData.exists() || newData.hasChildren(['id', 'name', 'captain', 'status'])"
       }
     },
     "timer": {
-      ".write": "auth != null && auth.provider != 'anonymous'"
+      ".write": "auth != null",
+      ".validate": "newData.hasChildren(['durationSec', 'remainingSec', 'running'])"
     },
     "zone1": {
-      ".write": "auth != null && auth.provider != 'anonymous'",
+      ".write": "auth != null",
       "buzzer": {
         ".write": "auth != null"
       }

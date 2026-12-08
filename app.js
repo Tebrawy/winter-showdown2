@@ -1,305 +1,600 @@
 import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import {
+  getAuth,
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithEmailAndPassword
+} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
+import {
   getDatabase,
   ref,
   onValue,
   set,
   update,
+  remove,
   runTransaction
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-database.js";
-import { DEFAULT_FIREBASE_CONFIG } from "./firebase-config.js";
+import { DEFAULT_FIREBASE_CONFIG, STAFF_PINS } from "./firebase-config.js";
 
-// ============================================================
-// IEEE GUC — WINTER SHOWDOWN (DEC 16–17, 2026)
-// Real-Time Multi-Device Engine (Firebase + Local Fallback)
-// ============================================================
+/* ==========================================================================
+   1. DEFAULT EVENT CONFIG & ZONE 1 TRIVIA BANK
+   ========================================================================== */
+const LOCAL_STATE_KEY = "ws_clean_state_v3";
+const FB_OVERRIDE_KEY = "ws_firebase_config";
+const MY_SQUAD_KEY = "ws_my_squad_id";
 
-const STORAGE_KEY = "ieee_winter_showdown_state_v2";
-const FB_OVERRIDE_KEY = "ieee_winter_showdown_fb_config_v2";
-
-const DEFAULT_CONFIG = {
-  eventTitle: "WINTER SHOWDOWN — IEEE GUC",
-  venue: "Social Hub (GUC Campus)",
-  tickerMessage:
-    "WINTER SHOWDOWN — IEEE GUC • Wed Dec 16 (Qualifiers 3:30–8:00 PM) & Thu Dec 17 (Top 4 Finals 3:30–5:00 PM) • Max 3 Players/Squad (Solos & Duos Auto-Paired)!",
-  roundDurationSec: 120,
-  staffPin: "2026",
-  z1CorrectPts: 15,
-  z1WrongPts: -5,
-  z1StealPts: 10,
-  z2BasePts: 60,
-  z2ConePenaltySec: 2,
-  z2FirstBonusPts: 15,
-  z3DigitPts: 15,
-  z3UnlockBonusPts: 15,
-  z3WrongPts: -5,
-  z3FirstBonusPts: 15,
-  speedPtsPer2Sec: 1,
-  matchWinBonusPts: 25
+const DEFAULT_EVENT_INFO = {
+  title: "WINTER SHOWDOWN",
+  meta: "Social Hub · GUC Campus · Dec 16–17, 2026",
+  about:
+    "Team up in squads of 3 for a high-energy 120-second gauntlet across three fast-paced arena zones. Race the clock, outsmart rival squads, and climb the live leaderboard to qualify for the Top 4 Championship Finale!",
+  z1Title: "Zone 1 · Trivia Blitz",
+  z1Desc:
+    "Rapid-fire general & tech trivia. Buzz in fast and answer accurately to build your early lead.",
+  z2Title: "Zone 2 · Obstacle Sprint",
+  z2Desc:
+    "Physical precision & speed challenge. Clear the lane cleanly without cone penalties.",
+  z3Title: "Zone 3 · Code Cracker",
+  z3Desc:
+    "Decode the final lock before the 2:00 buzzer sounds to claim massive completion bonuses.",
+  reward1: "To be announced soon — Champion Trophy + Grand Prize Pack",
+  reward2: "To be announced soon — Silver Medals + Sponsor Vouchers",
+  reward3: "To be announced soon — Bronze Medals + IEEE Merch",
+  rewardBonus: "Special holiday giveaways throughout the event!"
 };
 
-function createInitialState() {
-  return {
-    config: { ...DEFAULT_CONFIG },
-    squads: {},
-    pool: {},
-    matches: {},
-    arena: {
-      matchNum: 1,
-      stage: "QUALIFIER",
-      sunsetZone: "None",
-      teamAId: "",
-      teamBId: "",
-      timer: {
-        status: "idle", // idle | running | paused | ended
-        durationSec: 120,
-        startedAtMs: 0,
-        remainingSec: 120
-      },
-      buzzer: {
-        winnerSide: "", // "" | "A" | "B"
-        winnerName: "",
-        buzzedAtMs: 0
-      },
-      liveZ1: {
-        A: { correct: 0, wrong: 0, steal: 0 },
-        B: { correct: 0, wrong: 0, steal: 0 }
-      }
-    },
-    finale: {
-      SF1_A: { stage: "Semifinal 1", seed: "Seed #1", name: "TBD (Rank #1)", score: 0 },
-      SF1_B: { stage: "Semifinal 1", seed: "Seed #4", name: "TBD (Rank #4)", score: 0 },
-      SF2_A: { stage: "Semifinal 2", seed: "Seed #2", name: "TBD (Rank #2)", score: 0 },
-      SF2_B: { stage: "Semifinal 2", seed: "Seed #3", name: "TBD (Rank #3)", score: 0 },
-      FINAL_A: { stage: "Grand Final", seed: "SF1 Winner", name: "SF1 Winner", score: 0 },
-      FINAL_B: { stage: "Grand Final", seed: "SF2 Winner", name: "SF2 Winner", score: 0 }
-    }
-  };
-}
+const DEFAULT_Z1_QUESTIONS = [
+  { q: "What does CPU stand for?", a: "Central Processing Unit" },
+  { q: "Which planet in our solar system has the most moons?", a: "Saturn" },
+  { q: "In binary, what is the decimal number 10?", a: "1010" },
+  { q: "What chemical element has the symbol 'Au'?", a: "Gold" },
+  { q: "Who is considered the first computer programmer?", a: "Ada Lovelace" },
+  { q: "What does HTTP stand for?", a: "HyperText Transfer Protocol" },
+  { q: "Which layer of the OSI model handles IP routing?", a: "Network Layer (Layer 3)" },
+  { q: "What is the speed of light in vacuum (approx. in km/s)?", a: "300,000 km/s" },
+  { q: "Which company created the TypeScript programming language?", a: "Microsoft" },
+  { q: "What is the powerhouse of the cell?", a: "Mitochondria" },
+  { q: "In Git, which command creates a new branch and switches to it?", a: "git checkout -b (or git switch -c)" },
+  { q: "What year was IEEE founded (after AIEE & IRE merger)?", a: "1963" },
+  { q: "Which gas makes up ~78% of Earth's atmosphere?", a: "Nitrogen" },
+  { q: "What does LED stand for?", a: "Light Emitting Diode" },
+  { q: "How many bits are in 1 byte?", a: "8 bits" },
+  { q: "What is the hardest natural substance on Earth?", a: "Diamond" },
+  { q: "Which sorting algorithm has an average time complexity of O(n log n) and uses divide-and-conquer with a pivot?", a: "QuickSort" },
+  { q: "What is the unit of electrical resistance?", a: "Ohm (Ω)" },
+  { q: "Which continent has the most countries?", a: "Africa" },
+  { q: "What does RAM stand for?", a: "Random Access Memory" }
+];
 
-let state = loadLocalState();
+/* ==========================================================================
+   2. STATE MANAGEMENT
+   ========================================================================== */
 let db = null;
-let isFirebaseLive = false;
-let serverOffsetMs = 0;
-let staffUnlocked = false;
-let lastBuzzerTimestamp = 0;
+let auth = null;
+let firebaseReady = false;
+let serverTimeOffset = 0;
+let selectedStaffRole = "queue";
+let activeStaffRole = null;
+let lastAlertedKey = "";
+let lastBuzzHandledAt = 0;
+let skEditOldMode = false;
+let loadedSkSquadA = "";
+let loadedSkSquadB = "";
+let sharedAudioCtx = null;
 
-function loadLocalState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw);
-    const base = createInitialState();
-    return {
-      ...base,
-      ...parsed,
-      config: { ...base.config, ...(parsed.config || {}) },
-      arena: {
-        ...base.arena,
-        ...(parsed.arena || {}),
-        timer: { ...base.arena.timer, ...(parsed.arena?.timer || {}) },
-        buzzer: { ...base.arena.buzzer, ...(parsed.arena?.buzzer || {}) },
-        liveZ1: {
-          A: { ...base.arena.liveZ1.A, ...(parsed.arena?.liveZ1?.A || {}) },
-          B: { ...base.arena.liveZ1.B, ...(parsed.arena?.liveZ1?.B || {}) }
-        }
-      },
-      finale: { ...base.finale, ...(parsed.finale || {}) }
-    };
-  } catch {
-    return createInitialState();
+let state = {
+  eventInfo: { ...DEFAULT_EVENT_INFO },
+  squads: {},
+  timer: {
+    durationSec: 120,
+    remainingSec: 120,
+    running: false,
+    endTime: 0
+  },
+  zone1: {
+    questions: DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
+    currentQIndex: 0,
+    revealed: true,
+    buzzer: {
+      lockedSide: "",
+      squadId: "",
+      squadName: "",
+      buzzedAtMs: 0
+    }
   }
-}
+};
 
-function saveLocalState() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
-    console.warn("LocalStorage save skipped:", err);
+let mySquadId = localStorage.getItem(MY_SQUAD_KEY) || "";
+
+/* ==========================================================================
+   3. INITIALIZATION & FIREBASE REAL-TIME SYNC
+   ========================================================================== */
+function spawnSnowflakes() {
+  const layer = document.getElementById("snowLayer");
+  if (!layer) return;
+  const glyphs = ["❄", "❅", "❆"];
+  for (let i = 0; i < 16; i++) {
+    const s = document.createElement("div");
+    s.className = "snowflake";
+    s.textContent = glyphs[i % glyphs.length];
+    s.style.left = Math.random() * 100 + "vw";
+    s.style.animationDuration = 11 + Math.random() * 12 + "s";
+    s.style.animationDelay = -Math.random() * 15 + "s";
+    s.style.fontSize = 11 + Math.random() * 8 + "px";
+    layer.appendChild(s);
   }
-}
-
-function nowSyncedMs() {
-  return Date.now() + serverOffsetMs;
-}
-
-// ============================================================
-// FIREBASE CONNECTION & REAL-TIME SYNC
-// ============================================================
-function getActiveFirebaseConfig() {
-  try {
-    const saved = localStorage.getItem(FB_OVERRIDE_KEY);
-    if (saved) return JSON.parse(saved);
-  } catch {}
-  return DEFAULT_FIREBASE_CONFIG;
 }
 
 function isValidFirebaseConfig(cfg) {
   return (
     cfg &&
+    typeof cfg.apiKey === "string" &&
+    cfg.apiKey.length > 5 &&
+    !cfg.apiKey.includes("PASTE_YOUR") &&
     typeof cfg.databaseURL === "string" &&
     cfg.databaseURL.startsWith("https://") &&
     !cfg.databaseURL.includes("PASTE_YOUR")
   );
 }
 
-async function initBackend() {
-  const cfg = getActiveFirebaseConfig();
-  const pill = document.getElementById("connectionPill");
-  const label = document.getElementById("connectionLabel");
+function resolveFirebaseConfig() {
+  const saved = localStorage.getItem(FB_OVERRIDE_KEY);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (isValidFirebaseConfig(parsed)) return parsed;
+    } catch {}
+  }
+  if (isValidFirebaseConfig(DEFAULT_FIREBASE_CONFIG)) {
+    return DEFAULT_FIREBASE_CONFIG;
+  }
+  return null;
+}
 
-  if (!isValidFirebaseConfig(cfg)) {
-    isFirebaseLive = false;
+function updateSyncIndicator(live, text) {
+  const badge = document.getElementById("syncStatusBadge");
+  const label = document.getElementById("syncStatusText");
+  if (badge) badge.classList.toggle("live", Boolean(live));
+  if (label) label.textContent = text;
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  try {
+    localStorage.setItem("ws_theme", theme);
+  } catch {}
+  syncThemeToggleUI(theme);
+}
+
+function syncThemeToggleUI(theme) {
+  const current = theme || document.documentElement.getAttribute("data-theme") || "light";
+  const isDark = current === "dark";
+  const btn = document.getElementById("themeToggleBtn");
+  const icon = document.getElementById("themeThumbIcon");
+  const label = document.getElementById("themeLabelText");
+  if (btn) btn.setAttribute("aria-checked", isDark ? "true" : "false");
+  if (icon) icon.textContent = isDark ? "🌙" : "☀️";
+  if (label) label.textContent = isDark ? "Dark" : "Light";
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute("data-theme") || "light";
+  applyTheme(current === "dark" ? "light" : "dark");
+}
+
+async function initFirebaseConnection() {
+  const cfg = resolveFirebaseConfig();
+  if (!cfg) {
+    firebaseReady = false;
     db = null;
-    pill.classList.remove("online");
-    pill.classList.add("offline");
-    label.textContent = "Local Demo Mode (Click to Link Firebase)";
-    renderAll();
+    auth = null;
+    updateSyncIndicator(false, "Local Mode (Single Device)");
     return;
   }
+
+  updateSyncIndicator(false, "Connecting to Firebase...");
 
   try {
     for (const existing of getApps()) {
       await deleteApp(existing);
     }
     const app = initializeApp(cfg);
+    auth = getAuth(app);
     db = getDatabase(app);
 
+    await new Promise((resolve) => {
+      const unsub = onAuthStateChanged(auth, async (user) => {
+        if (!user) {
+          try {
+            await signInAnonymously(auth);
+          } catch (err) {
+            console.warn("Anonymous sign-in note:", err.message);
+            unsub();
+            resolve();
+          }
+        } else {
+          unsub();
+          resolve();
+        }
+      });
+    });
+
     onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-      serverOffsetMs = snap.val() || 0;
+      serverTimeOffset = snap.val() || 0;
     });
 
     onValue(ref(db, ".info/connected"), (snap) => {
       const connected = Boolean(snap.val());
-      isFirebaseLive = connected;
-      pill.classList.toggle("online", connected);
-      pill.classList.toggle("offline", !connected);
-      label.textContent = connected
-        ? "Firebase Live Sync Active"
-        : "Connecting to Firebase...";
+      firebaseReady = connected;
+      updateSyncIndicator(
+        connected,
+        connected ? "Firebase Live Sync Active" : "Reconnecting to Firebase..."
+      );
     });
 
-    onValue(ref(db, "winterShowdown"), (snap) => {
-      const val = snap.val();
-      if (!val) {
-        set(ref(db, "winterShowdown"), state);
-        return;
+    onValue(ref(db, "eventInfo"), (snap) => {
+      if (snap.exists()) {
+        state.eventInfo = { ...DEFAULT_EVENT_INFO, ...snap.val() };
+        saveLocalState();
+        renderWelcomeContent();
+      } else {
+        set(ref(db, "eventInfo"), state.eventInfo).catch(() => {});
       }
-      const base = createInitialState();
-      state = {
-        ...base,
-        ...val,
-        config: { ...base.config, ...(val.config || {}) },
-        squads: val.squads || {},
-        pool: val.pool || {},
-        matches: val.matches || {},
-        arena: {
-          ...base.arena,
-          ...(val.arena || {}),
-          timer: { ...base.arena.timer, ...(val.arena?.timer || {}) },
-          buzzer: { ...base.arena.buzzer, ...(val.arena?.buzzer || {}) },
-          liveZ1: {
-            A: { ...base.arena.liveZ1.A, ...(val.arena?.liveZ1?.A || {}) },
-            B: { ...base.arena.liveZ1.B, ...(val.arena?.liveZ1?.B || {}) }
-          }
-        },
-        finale: { ...base.finale, ...(val.finale || {}) }
-      };
+    });
+
+    onValue(ref(db, "squads"), (snap) => {
+      state.squads = snap.val() || {};
       saveLocalState();
-      handleBuzzerAlertSideEffects();
-      renderAll();
+      refreshAllViews();
+    });
+
+    onValue(ref(db, "timer"), (snap) => {
+      if (snap.exists()) {
+        state.timer = { ...state.timer, ...snap.val() };
+        saveLocalState();
+        syncRefClockUI();
+      } else {
+        set(ref(db, "timer"), state.timer).catch(() => {});
+      }
+    });
+
+    onValue(ref(db, "zone1"), (snap) => {
+      if (snap.exists()) {
+        const val = snap.val();
+        state.zone1 = {
+          questions:
+            Array.isArray(val.questions) && val.questions.length
+              ? val.questions
+              : DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
+          currentQIndex: typeof val.currentQIndex === "number" ? val.currentQIndex : 0,
+          revealed: val.revealed !== false,
+          buzzer: {
+            lockedSide: "",
+            squadId: "",
+            squadName: "",
+            buzzedAtMs: 0,
+            ...(val.buzzer || {})
+          }
+        };
+        saveLocalState();
+        handleZone1BuzzerSideEffect();
+        refreshAllViews();
+      } else {
+        set(ref(db, "zone1"), state.zone1).catch(() => {});
+      }
     });
   } catch (err) {
-    console.error("Firebase init failed:", err);
-    isFirebaseLive = false;
-    pill.classList.remove("online");
-    pill.classList.add("offline");
-    label.textContent = "Firebase Error — Running Local Mode";
-    renderAll();
+    console.warn("Firebase connection fallback to local mode:", err);
+    firebaseReady = false;
+    updateSyncIndicator(false, "Firebase Error — Local Mode");
   }
 }
 
-async function commitPath(path, value) {
-  saveLocalState();
-  if (db) {
-    await set(ref(db, `winterShowdown/${path}`), value);
-  } else {
-    renderAll();
-  }
+async function initApp() {
+  syncThemeToggleUI();
+  spawnSnowflakes();
+  updateRegRosterFields();
+  loadLocalState();
+  renderWelcomeContent();
+  updateMyTicketNav();
+  await initFirebaseConnection();
 }
 
-async function patchPath(path, partial) {
-  saveLocalState();
-  if (db) {
-    await update(ref(db, `winterShowdown/${path}`), partial);
-  } else {
-    renderAll();
+function loadLocalState() {
+  const raw = localStorage.getItem(LOCAL_STATE_KEY) || localStorage.getItem("ws_clean_state_v2");
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      state.eventInfo = { ...DEFAULT_EVENT_INFO, ...(parsed.eventInfo || {}) };
+      state.squads = parsed.squads || {};
+      state.timer = { ...state.timer, ...(parsed.timer || {}) };
+      if (parsed.zone1) {
+        state.zone1 = {
+          questions:
+            Array.isArray(parsed.zone1.questions) && parsed.zone1.questions.length
+              ? parsed.zone1.questions
+              : DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
+          currentQIndex: typeof parsed.zone1.currentQIndex === "number" ? parsed.zone1.currentQIndex : 0,
+          revealed: parsed.zone1.revealed !== false,
+          buzzer: {
+            lockedSide: "",
+            squadId: "",
+            squadName: "",
+            buzzedAtMs: 0,
+            ...(parsed.zone1.buzzer || {})
+          }
+        };
+      }
+    } catch {}
   }
+  refreshAllViews();
 }
 
-// ============================================================
-// WEB AUDIO BUZZER SYNTHESIZER (NO EXTERNAL MP3 REQUIRED)
-// ============================================================
-function playBuzzerTone(side = "A") {
+function saveLocalState() {
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(side === "A" ? 520 : 390, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(side === "A" ? 780 : 280, ctx.currentTime + 0.25);
-    gain.gain.setValueAtTime(0.22, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.36);
+    localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify(state));
   } catch {}
 }
 
-function handleBuzzerAlertSideEffects() {
-  const bz = state.arena.buzzer;
-  if (bz && bz.winnerSide && bz.buzzedAtMs && bz.buzzedAtMs !== lastBuzzerTimestamp) {
-    lastBuzzerTimestamp = bz.buzzedAtMs;
-    playBuzzerTone(bz.winnerSide);
+window.addEventListener("storage", (e) => {
+  if (e.key === LOCAL_STATE_KEY) {
+    loadLocalState();
+    renderWelcomeContent();
+    handleZone1BuzzerSideEffect();
+  }
+});
+
+function refreshAllViews() {
+  updateMyTicketNav();
+  renderMyTicket();
+  renderBuzzerPadUI();
+  renderStandings();
+  renderQueueMarshalList();
+  updateActiveLanesUI();
+  renderZone1RefereePanel();
+  renderZone1LiveStation();
+  populateScorekeeperDropdowns();
+}
+
+/* ==========================================================================
+   4. NAVIGATION HELPERS
+   ========================================================================== */
+function showScreen(screenId) {
+  document.querySelectorAll(".screen").forEach((el) => el.classList.remove("active"));
+  const target = document.getElementById(screenId);
+  if (target) target.classList.add("active");
+
+  const container = document.getElementById("mainContainer");
+  if (container) {
+    if (screenId === "station-scorekeeper" || screenId === "station-zone1") {
+      container.classList.add("wide-mode");
+    } else {
+      container.classList.remove("wide-mode");
+    }
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function goHome() {
+  showScreen("screen-welcome");
+}
+
+function openMyTicket() {
+  if (mySquadId && state.squads[mySquadId]) {
+    renderMyTicket();
+    showScreen("screen-ticket");
+  } else {
+    showScreen("screen-checkin");
   }
 }
 
-// ============================================================
-// SOLO & DUO AUTO-MATCHMAKING INTO 3-PLAYER TRIOS (NO PLAYER 4)
-// ============================================================
-function nextSquadId() {
+function updateMyTicketNav() {
+  const btn = document.getElementById("navMyTicketBtn");
+  if (!btn) return;
+  if (mySquadId && state.squads[mySquadId]) {
+    btn.style.display = "inline-flex";
+    btn.textContent = `🎫 ${mySquadId}`;
+  } else {
+    btn.style.display = "none";
+  }
+}
+
+/* ==========================================================================
+   5. EDITABLE WELCOME PAGE CONTENT & Z1 QUESTION BANK
+   ========================================================================== */
+function renderWelcomeContent() {
+  const info = state.eventInfo;
+  document.getElementById("navEventTitle").textContent = info.title;
+  document.getElementById("welcomeTitle").textContent = info.title;
+  document.getElementById("welcomeMeta").textContent = info.meta;
+  document.getElementById("welcomeAbout").textContent = info.about;
+  document.getElementById("zone1Title").textContent = info.z1Title;
+  document.getElementById("zone1Desc").textContent = info.z1Desc;
+  document.getElementById("zone2Title").textContent = info.z2Title;
+  document.getElementById("zone2Desc").textContent = info.z2Desc;
+  document.getElementById("zone3Title").textContent = info.z3Title;
+  document.getElementById("zone3Desc").textContent = info.z3Desc;
+  document.getElementById("reward1Desc").textContent = info.reward1;
+  document.getElementById("reward2Desc").textContent = info.reward2;
+  document.getElementById("reward3Desc").textContent = info.reward3;
+  document.getElementById("rewardBonusDesc").textContent = info.rewardBonus;
+}
+
+function populateAdminEditor() {
+  const info = state.eventInfo;
+  document.getElementById("edEventTitle").value = info.title;
+  document.getElementById("edEventMeta").value = info.meta;
+  document.getElementById("edEventAbout").value = info.about;
+  document.getElementById("edZ1Title").value = info.z1Title;
+  document.getElementById("edZ1Desc").value = info.z1Desc;
+  document.getElementById("edZ2Title").value = info.z2Title;
+  document.getElementById("edZ2Desc").value = info.z2Desc;
+  document.getElementById("edZ3Title").value = info.z3Title;
+  document.getElementById("edZ3Desc").value = info.z3Desc;
+  document.getElementById("edReward1").value = info.reward1;
+  document.getElementById("edReward2").value = info.reward2;
+  document.getElementById("edReward3").value = info.reward3;
+  document.getElementById("edRewardBonus").value = info.rewardBonus;
+
+  const qLines = (state.zone1.questions || []).map((item) => `${item.q} | ${item.a}`).join("
+");
+  document.getElementById("edZ1QuestionsText").value = qLines;
+
+  const currentCfg = resolveFirebaseConfig();
+  if (currentCfg) {
+    document.getElementById("adminFirebaseJson").value = JSON.stringify(currentCfg, null, 2);
+  }
+}
+
+async function saveEditableEventInfo() {
+  const updated = {
+    title: document.getElementById("edEventTitle").value.trim() || DEFAULT_EVENT_INFO.title,
+    meta: document.getElementById("edEventMeta").value.trim() || DEFAULT_EVENT_INFO.meta,
+    about: document.getElementById("edEventAbout").value.trim() || DEFAULT_EVENT_INFO.about,
+    z1Title: document.getElementById("edZ1Title").value.trim() || DEFAULT_EVENT_INFO.z1Title,
+    z1Desc: document.getElementById("edZ1Desc").value.trim() || DEFAULT_EVENT_INFO.z1Desc,
+    z2Title: document.getElementById("edZ2Title").value.trim() || DEFAULT_EVENT_INFO.z2Title,
+    z2Desc: document.getElementById("edZ2Desc").value.trim() || DEFAULT_EVENT_INFO.z2Desc,
+    z3Title: document.getElementById("edZ3Title").value.trim() || DEFAULT_EVENT_INFO.z3Title,
+    z3Desc: document.getElementById("edZ3Desc").value.trim() || DEFAULT_EVENT_INFO.z3Desc,
+    reward1: document.getElementById("edReward1").value.trim() || DEFAULT_EVENT_INFO.reward1,
+    reward2: document.getElementById("edReward2").value.trim() || DEFAULT_EVENT_INFO.reward2,
+    reward3: document.getElementById("edReward3").value.trim() || DEFAULT_EVENT_INFO.reward3,
+    rewardBonus: document.getElementById("edRewardBonus").value.trim() || DEFAULT_EVENT_INFO.rewardBonus
+  };
+  state.eventInfo = updated;
+  renderWelcomeContent();
+  saveLocalState();
+  if (db) {
+    await set(ref(db, "eventInfo"), updated);
+  }
+  showToast("✅ Welcome page & rewards updated!");
+}
+
+async function saveZone1QuestionBank() {
+  const raw = document.getElementById("edZ1QuestionsText").value.trim();
+  const lines = raw
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const parsed = lines
+    .map((line) => {
+      const parts = line.split("|");
+      return {
+        q: (parts[0] || "").trim(),
+        a: (parts.slice(1).join("|") || "—").trim()
+      };
+    })
+    .filter((item) => item.q);
+
+  if (!parsed.length) {
+    showToast("⚠️ Enter at least one question in 'Question | Answer' format.");
+    return;
+  }
+  state.zone1.questions = parsed;
+  state.zone1.currentQIndex = 0;
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "zone1"), { questions: parsed, currentQIndex: 0 });
+  }
+  showToast(`✅ Saved ${parsed.length} Zone 1 trivia questions!`);
+}
+
+async function resetDefaultZone1Questions() {
+  state.zone1.questions = DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x }));
+  state.zone1.currentQIndex = 0;
+  populateAdminEditor();
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "zone1"), { questions: state.zone1.questions, currentQIndex: 0 });
+  }
+  showToast("↺ Default Zone 1 questions restored.");
+}
+
+/* ==========================================================================
+   6. SQUAD REGISTRATION (SOLO / DUO / TRIO), AUTO-PAIRING & DIGITAL TICKET
+   ========================================================================== */
+function getNextSquadId() {
   const nums = Object.keys(state.squads || {})
     .map((id) => parseInt(id.replace(/\D/g, ""), 10))
     .filter((n) => !Number.isNaN(n));
   const maxNum = nums.length ? Math.max(...nums) : 100;
-  return `SQ-${maxNum + 1}`;
+  return "WS-" + (maxNum + 1);
 }
 
-function tryAutoPairPool() {
-  const entries = Object.values(state.pool || {}).sort((a, b) => a.createdAt - b.createdAt);
-  const duos = entries.filter((e) => e.players.length === 2);
-  const solos = entries.filter((e) => e.players.length === 1);
-  const formedSquads = [];
+function updateRegRosterFields() {
+  const size = document.getElementById("regSize").value;
+  const p2Box = document.getElementById("regP2Box");
+  const p3Box = document.getElementById("regP3Box");
+  const notice = document.getElementById("regFormatNotice");
+  const p1Heading = document.getElementById("regP1Heading");
+  const p2NameInput = document.getElementById("regP2Name");
+  const p2NameLabel = document.getElementById("regP2NameLabel");
+
+  if (size === "Solo") {
+    p2Box.style.display = "none";
+    p3Box.style.display = "none";
+    p2NameInput.required = false;
+    p1Heading.textContent = "Solo Player Information";
+    notice.style.display = "block";
+    notice.textContent =
+      "ℹ️ Solo Entry: You'll get your ticket immediately and be auto-paired into a 3-player Trio as soon as teammates join!";
+  } else if (size === "Duo") {
+    p2Box.style.display = "block";
+    p3Box.style.display = "none";
+    p2NameInput.required = true;
+    p2NameLabel.textContent = "Full Name *";
+    p1Heading.textContent = "Player 1 · Squad Captain";
+    notice.style.display = "block";
+    notice.textContent =
+      "ℹ️ Duo Squad: Fill in both players' info below — we'll auto-pair a Solo player with your squad to complete your Trio!";
+  } else {
+    p2Box.style.display = "block";
+    p3Box.style.display = "block";
+    p2NameInput.required = false;
+    p2NameLabel.textContent = "Full Name";
+    p1Heading.textContent = "Player 1 · Squad Captain";
+    notice.style.display = "none";
+  }
+}
+
+async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
+  const waiting = Object.values(state.squads || {})
+    .filter((s) => s.status === "Waiting")
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  const duos = waiting.filter((s) => s.size === "Duo");
+  const solos = waiting.filter((s) => s.size === "Solo");
+  let pairedCount = 0;
+  let redirectTicketId = preferredSquadId;
 
   // 1. Pair Duo (2) + Solo (1) -> Trio (3)
   while (duos.length > 0 && solos.length > 0) {
     const duo = duos.shift();
     const solo = solos.shift();
-    const combinedPlayers = [...duo.players, ...solo.players].slice(0, 3);
-    const newSquad = buildAutoTrioSquad(
-      duo.preferredName || `${duo.players[0].name.split(" ")[0]} & ${solo.players[0].name.split(" ")[0]} Trio`,
-      combinedPlayers,
-      duo.contact || solo.contact,
-      duo.channel === "Walk-In" || solo.channel === "Walk-In" ? "Walk-In" : "Pre-Registered",
-      duo.powerUp !== "None" ? duo.powerUp : solo.powerUp
-    );
-    state.squads[newSquad.id] = newSquad;
-    delete state.pool[duo.poolId];
-    delete state.pool[solo.poolId];
-    formedSquads.push(newSquad);
+
+    duo.size = "Trio";
+    duo.teammate3 = { name: solo.captain, phone: solo.phone || "" };
+    duo.members = [duo.teammate2?.name, solo.captain].filter(Boolean).join(", ");
+    duo.callNonce = (duo.callNonce || 0) + 1;
+
+    if (redirectTicketId === solo.id) {
+      redirectTicketId = duo.id;
+    }
+    delete state.squads[solo.id];
+    pairedCount += 1;
+
+    if (db) {
+      await update(ref(db, "squads/" + duo.id), {
+        size: "Trio",
+        teammate3: duo.teammate3,
+        members: duo.members,
+        callNonce: duo.callNonce
+      });
+      await remove(ref(db, "squads/" + solo.id));
+    }
   }
 
   // 2. Pair 3 Solos (1 + 1 + 1) -> Trio (3)
@@ -307,976 +602,1704 @@ function tryAutoPairPool() {
     const s1 = solos.shift();
     const s2 = solos.shift();
     const s3 = solos.shift();
-    const combinedPlayers = [s1.players[0], s2.players[0], s3.players[0]];
-    const newSquad = buildAutoTrioSquad(
-      `Wildcard Trio ${s1.players[0].name.split(" ")[0]}`,
-      combinedPlayers,
-      s1.contact,
-      [s1.channel, s2.channel, s3.channel].includes("Walk-In") ? "Walk-In" : "Pre-Registered",
-      [s1.powerUp, s2.powerUp, s3.powerUp].find((p) => p && p !== "None") || "None"
-    );
-    state.squads[newSquad.id] = newSquad;
-    delete state.pool[s1.poolId];
-    delete state.pool[s2.poolId];
-    delete state.pool[s3.poolId];
-    formedSquads.push(newSquad);
+
+    s1.size = "Trio";
+    s1.teammate2 = { name: s2.captain, phone: s2.phone || "" };
+    s1.teammate3 = { name: s3.captain, phone: s3.phone || "" };
+    s1.members = [s2.captain, s3.captain].filter(Boolean).join(", ");
+    s1.callNonce = (s1.callNonce || 0) + 1;
+
+    if (redirectTicketId === s2.id || redirectTicketId === s3.id) {
+      redirectTicketId = s1.id;
+    }
+    delete state.squads[s2.id];
+    delete state.squads[s3.id];
+    pairedCount += 1;
+
+    if (db) {
+      await update(ref(db, "squads/" + s1.id), {
+        size: "Trio",
+        teammate2: s1.teammate2,
+        teammate3: s1.teammate3,
+        members: s1.members,
+        callNonce: s1.callNonce
+      });
+      await remove(ref(db, "squads/" + s2.id));
+      await remove(ref(db, "squads/" + s3.id));
+    }
   }
 
-  return formedSquads;
+  return { pairedCount, redirectTicketId };
 }
 
-function buildAutoTrioSquad(name, players, contact, channel, powerUp) {
-  const id = nextSquadId();
-  const isWalkIn = channel === "Walk-In";
-  return {
-    id,
-    name: name.trim() || `Trio ${id}`,
-    players: players.slice(0, 3).map((p, idx) => ({
-      role: idx === 0 ? "Z1 Reflex" : idx === 1 ? "Z2 Runner" : "Z3 Decoder",
-      name: p.name,
-      gucId: p.gucId,
-      major: p.major || ""
-    })),
-    contact,
-    channel,
-    powerUp: powerUp || "None",
-    status: isWalkIn ? "Queued" : "Pre-Registered",
-    queueOrder: Date.now(),
-    bestScore: null,
-    bestTiebreakSec: 999,
+async function handleSquadRegister(e) {
+  e.preventDefault();
+  const name = document.getElementById("regSquadName").value.trim();
+  const captain = document.getElementById("regCaptain").value.trim();
+  const phone = document.getElementById("regPhone").value.trim();
+  const day = document.getElementById("regDay").value;
+  const size = document.getElementById("regSize").value || "Trio";
+
+  const p2Name = size !== "Solo" ? document.getElementById("regP2Name").value.trim() : "";
+  const p2Phone = size !== "Solo" ? document.getElementById("regP2Phone").value.trim() : "";
+  const p3Name = size === "Trio" ? document.getElementById("regP3Name").value.trim() : "";
+  const p3Phone = size === "Trio" ? document.getElementById("regP3Phone").value.trim() : "";
+
+  if (!name || !captain || !phone) return;
+  if (size === "Duo" && !p2Name) {
+    showToast("Please enter Player 2's name for a Duo squad.");
+    return;
+  }
+
+  const memberNames = [p2Name, p3Name].filter(Boolean).join(", ");
+  const squadId = getNextSquadId();
+
+  const squadObj = {
+    id: squadId,
+    name,
+    captain,
+    phone,
+    day,
+    size,
+    teammate2: { name: p2Name, phone: p2Phone },
+    teammate3: { name: p3Name, phone: p3Phone },
+    members: memberNames,
+    status: "Waiting",
+    lane: "",
+    lastLane: "",
+    callNonce: 0,
+    z1: 0,
+    z2: 0,
+    z3: 0,
+    bonus: 0,
+    total: 0,
+    rawInputs: {},
     createdAt: Date.now()
   };
-}
 
-// ============================================================
-// SCORING ENGINE (EXACT RULES FROM PROPOSAL & LIVE DB)
-// ============================================================
-function computeSideScores(inputs, powerUp, sunsetZone) {
-  const cfg = state.config;
-
-  // Zone 1: Buzzer Blitz (+15 correct, -5 wrong, +10 steal)
-  const z1Raw =
-    inputs.z1Correct * cfg.z1CorrectPts +
-    inputs.z1Wrong * cfg.z1WrongPts +
-    inputs.z1Steal * cfg.z1StealPts;
-  const z1Final = sunsetZone === "Zone 1" ? z1Raw * 2 : z1Raw;
-
-  // Zone 2: Agility Sprint (+60 completion, +1 pt per 2s remaining after -2s/cone fault, +15 first finish)
-  let z2Raw = 0;
-  let z2Elapsed = 120;
-  if (inputs.z2Done) {
-    const netRem = Math.max(0, inputs.z2Rem - inputs.z2Faults * cfg.z2ConePenaltySec);
-    const speedPts = Math.floor(netRem / 2) * cfg.speedPtsPer2Sec;
-    const firstPts = inputs.z2First ? cfg.z2FirstBonusPts : 0;
-    z2Raw = cfg.z2BasePts + speedPts + firstPts;
-    z2Elapsed = Math.max(0, 120 - netRem);
-  }
-  const z2Final = sunsetZone === "Zone 2" ? z2Raw * 2 : z2Raw;
-
-  // Zone 3: The IEEE Vault (+15/digit, +15 full unlock, -5 wrong, +1 pt/2s remaining on unlock, +15 first unlock)
-  const digits = Math.min(4, Math.max(0, inputs.z3Digits));
-  const unlocked = digits === 4;
-  let powerBonusSec = 0;
-  if (powerUp && powerUp.includes("+10s")) powerBonusSec = 10;
-  if (powerUp && powerUp.includes("+15s")) powerBonusSec = 15;
-
-  const effectiveZ3Rem = unlocked ? Math.min(120, inputs.z3Rem + powerBonusSec) : 0;
-  const z3SpeedPts = unlocked ? Math.floor(effectiveZ3Rem / 2) * cfg.speedPtsPer2Sec : 0;
-  const z3UnlockPts = unlocked ? cfg.z3UnlockBonusPts : 0;
-  const z3FirstPts = unlocked && inputs.z3First ? cfg.z3FirstBonusPts : 0;
-  const z3Raw =
-    digits * cfg.z3DigitPts +
-    z3UnlockPts +
-    z3SpeedPts +
-    z3FirstPts +
-    inputs.z3Wrong * cfg.z3WrongPts;
-  const z3Final = sunsetZone === "Zone 3" ? z3Raw * 2 : z3Raw;
-
-  const subtotal = z1Final + z2Final + z3Final;
-  const z3Elapsed = unlocked ? Math.max(0, 120 - inputs.z3Rem) : 120;
-  const tiebreakSec = z2Elapsed + z3Elapsed;
-
-  return { z1Final, z2Final, z3Final, subtotal, tiebreakSec };
-}
-
-function recalculateScorePreview() {
-  const squadA = state.squads[state.arena.teamAId];
-  const squadB = state.squads[state.arena.teamBId];
-  const sunset = state.arena.sunsetZone || "None";
-
-  const inA = {
-    z1Correct: Number(document.getElementById("a_z1_correct").value || 0),
-    z1Wrong: Number(document.getElementById("a_z1_wrong").value || 0),
-    z1Steal: Number(document.getElementById("a_z1_steal").value || 0),
-    z2Done: document.getElementById("a_z2_done").value === "1",
-    z2Rem: Number(document.getElementById("a_z2_rem").value || 0),
-    z2Faults: Number(document.getElementById("a_z2_faults").value || 0),
-    z2First: document.getElementById("a_z2_first").checked,
-    z3Digits: Number(document.getElementById("a_z3_digits").value || 0),
-    z3Rem: Number(document.getElementById("a_z3_rem").value || 0),
-    z3Wrong: Number(document.getElementById("a_z3_wrong").value || 0),
-    z3First: document.getElementById("a_z3_first").checked
-  };
-
-  const inB = {
-    z1Correct: Number(document.getElementById("b_z1_correct").value || 0),
-    z1Wrong: Number(document.getElementById("b_z1_wrong").value || 0),
-    z1Steal: Number(document.getElementById("b_z1_steal").value || 0),
-    z2Done: document.getElementById("b_z2_done").value === "1",
-    z2Rem: Number(document.getElementById("b_z2_rem").value || 0),
-    z2Faults: Number(document.getElementById("b_z2_faults").value || 0),
-    z2First: document.getElementById("b_z2_first").checked,
-    z3Digits: Number(document.getElementById("b_z3_digits").value || 0),
-    z3Rem: Number(document.getElementById("b_z3_rem").value || 0),
-    z3Wrong: Number(document.getElementById("b_z3_wrong").value || 0),
-    z3First: document.getElementById("b_z3_first").checked
-  };
-
-  const resA = computeSideScores(inA, squadA?.powerUp, sunset);
-  const resB = computeSideScores(inB, squadB?.powerUp, sunset);
-
-  let winA = 0;
-  let winB = 0;
-  if (resA.subtotal > resB.subtotal) winA = state.config.matchWinBonusPts;
-  else if (resB.subtotal > resA.subtotal) winB = state.config.matchWinBonusPts;
-  else if (resA.subtotal > 0 && resA.subtotal === resB.subtotal) {
-    if (resA.tiebreakSec < resB.tiebreakSec) winA = state.config.matchWinBonusPts;
-    else if (resB.tiebreakSec < resA.tiebreakSec) winB = state.config.matchWinBonusPts;
+  state.squads[squadId] = squadObj;
+  if (db) {
+    await set(ref(db, "squads/" + squadId), squadObj);
   }
 
-  document.getElementById("a_z1_pts").textContent = resA.z1Final;
-  document.getElementById("a_z2_pts").textContent = resA.z2Final;
-  document.getElementById("a_z3_pts").textContent = resA.z3Final;
-  document.getElementById("a_win_bonus").textContent = winA;
-  document.getElementById("a_grand_total").textContent = resA.subtotal + winA;
-
-  document.getElementById("b_z1_pts").textContent = resB.z1Final;
-  document.getElementById("b_z2_pts").textContent = resB.z2Final;
-  document.getElementById("b_z3_pts").textContent = resB.z3Final;
-  document.getElementById("b_win_bonus").textContent = winB;
-  document.getElementById("b_grand_total").textContent = resB.subtotal + winB;
-
-  return { resA, resB, winA, winB };
-}
-
-// ============================================================
-// SYNCHRONIZED 120-SECOND MASTER TIMER LOOP
-// ============================================================
-function getRemainingSeconds() {
-  const t = state.arena.timer;
-  if (!t) return 120;
-  if (t.status === "running") {
-    const elapsedSec = (nowSyncedMs() - t.startedAtMs) / 1000;
-    return Math.max(0, t.remainingSec - elapsedSec);
-  }
-  return Math.max(0, Number(t.remainingSec ?? t.durationSec ?? 120));
-}
-
-function formatClock(sec) {
-  const clamped = Math.max(0, sec);
-  const mins = Math.floor(clamped / 60);
-  const rem = clamped - mins * 60;
-  const wholeSec = Math.floor(rem);
-  const tenths = Math.floor((rem - wholeSec) * 10);
-  return `${String(mins).padStart(2, "0")}:${String(wholeSec).padStart(2, "0")}.${tenths}`;
-}
-
-setInterval(() => {
-  const rem = getRemainingSeconds();
-  const clockEl = document.getElementById("masterClock");
-  const stateEl = document.getElementById("clockStateText");
-  clockEl.textContent = formatClock(rem);
-  clockEl.classList.toggle("urgent", rem > 0 && rem <= 15);
-
-  const st = state.arena.timer.status;
-  if (st === "running" && rem <= 0) {
-    state.arena.timer.status = "ended";
-    state.arena.timer.remainingSec = 0;
-    stateEl.textContent = "TIME'S UP • ROUND COMPLETE";
-    playBuzzerTone("B");
-    if (staffUnlocked) {
-      patchPath("arena/timer", { status: "ended", remainingSec: 0 });
+  let finalTicketId = squadId;
+  let autoMatched = false;
+  if (size === "Solo" || size === "Duo") {
+    const res = await autoPairWaitingSolosAndDuos(squadId);
+    if (res.pairedCount > 0) {
+      finalTicketId = res.redirectTicketId;
+      autoMatched = true;
     }
-  } else if (st === "running") {
-    stateEl.textContent = "LIVE COUNTDOWN • ALL ZONES ACTIVE";
-  } else if (st === "paused") {
-    stateEl.textContent = "PAUSED BY REFEREE";
-  } else if (st === "ended") {
-    stateEl.textContent = "TIME'S UP • ROUND COMPLETE";
-  } else {
-    stateEl.textContent = "READY • 120 SECONDS";
-  }
-}, 100);
-
-// ============================================================
-// UI RENDERING
-// ============================================================
-function getRankedSquads() {
-  return Object.values(state.squads || {})
-    .filter((s) => typeof s.bestScore === "number")
-    .sort((a, b) => {
-      if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-      return (a.bestTiebreakSec ?? 999) - (b.bestTiebreakSec ?? 999);
-    });
-}
-
-function renderAll() {
-  document.getElementById("tickerText").textContent = state.config.tickerMessage;
-  document.getElementById("configTickerInput").value = state.config.tickerMessage;
-
-  const squadA = state.squads[state.arena.teamAId];
-  const squadB = state.squads[state.arena.teamBId];
-
-  // Arena Hero
-  document.getElementById("arenaMatchLabel").textContent = `${state.arena.stage} • MATCH #${state.arena.matchNum}`;
-  const sunsetBadge = document.getElementById("sunsetBadge");
-  if (state.arena.sunsetZone && state.arena.sunsetZone !== "None") {
-    sunsetBadge.classList.remove("hidden");
-    sunsetBadge.textContent = `🌅 SUNSET 2X: ${state.arena.sunsetZone.toUpperCase()}`;
-  } else {
-    sunsetBadge.classList.add("hidden");
   }
 
-  document.getElementById("heroTeamAName").textContent = squadA ? `${squadA.name} (${squadA.id})` : "Awaiting Squad A";
-  document.getElementById("heroTeamAMembers").textContent = squadA
-    ? squadA.players.map((p) => `${p.role}: ${p.name}`).join(" • ")
-    : "Z1 Reflex • Z2 Runner • Z3 Decoder";
-  document.getElementById("heroTeamAPower").textContent = squadA?.powerUp || "No Power-Up";
-
-  document.getElementById("heroTeamBName").textContent = squadB ? `${squadB.name} (${squadB.id})` : "Awaiting Squad B";
-  document.getElementById("heroTeamBMembers").textContent = squadB
-    ? squadB.players.map((p) => `${p.role}: ${p.name}`).join(" • ")
-    : "Z1 Reflex • Z2 Runner • Z3 Decoder";
-  document.getElementById("heroTeamBPower").textContent = squadB?.powerUp || "No Power-Up";
-
-  // Sync live Z1 inputs into scoring & hero preview
-  const z1A = state.arena.liveZ1?.A || { correct: 0, wrong: 0, steal: 0 };
-  const z1B = state.arena.liveZ1?.B || { correct: 0, wrong: 0, steal: 0 };
-  document.getElementById("a_z1_correct").value = z1A.correct;
-  document.getElementById("a_z1_wrong").value = z1A.wrong;
-  document.getElementById("a_z1_steal").value = z1A.steal;
-  document.getElementById("b_z1_correct").value = z1B.correct;
-  document.getElementById("b_z1_wrong").value = z1B.wrong;
-  document.getElementById("b_z1_steal").value = z1B.steal;
-
-  const mult = state.arena.sunsetZone === "Zone 1" ? 2 : 1;
-  const livePtsA = (z1A.correct * 15 + z1A.wrong * -5 + z1A.steal * 10) * mult;
-  const livePtsB = (z1B.correct * 15 + z1B.wrong * -5 + z1B.steal * 10) * mult;
-  document.getElementById("heroTeamAScore").textContent = `${livePtsA} Z1 pts`;
-  document.getElementById("heroTeamBScore").textContent = `${livePtsB} Z1 pts`;
-
-  // Buzzer Terminal
-  document.getElementById("padATeam").textContent = squadA ? squadA.name : "Lane A Squad";
-  document.getElementById("padBTeam").textContent = squadB ? squadB.name : "Lane B Squad";
-  const bz = state.arena.buzzer;
-  const padA = document.getElementById("buzzBtnA");
-  const padB = document.getElementById("buzzBtnB");
-  const bzBanner = document.getElementById("buzzerWinnerBanner");
-  const bzLockStatus = document.getElementById("buzzerLockStatus");
-
-  padA.classList.remove("locked-out", "winner-pad");
-  padB.classList.remove("locked-out", "winner-pad");
-
-  if (bz && bz.winnerSide) {
-    bzBanner.classList.remove("hidden");
-    bzLockStatus.textContent = `LOCKED — LANE ${bz.winnerSide} FIRST!`;
-    document.getElementById("buzzerWinnerText").textContent = `🔔 LANE ${bz.winnerSide} (${bz.winnerName}) BUZZED FIRST!`;
-    document.getElementById("buzzerTimestampText").textContent = `Locked at ${new Date(bz.buzzedAtMs).toLocaleTimeString()}`;
-    if (bz.winnerSide === "A") {
-      padA.classList.add("winner-pad");
-      padB.classList.add("locked-out");
-    } else {
-      padB.classList.add("winner-pad");
-      padA.classList.add("locked-out");
-    }
-  } else {
-    bzBanner.classList.add("hidden");
-    bzLockStatus.textContent = "OPEN — READY FOR BUZZ";
-  }
-
-  // Queue & Pool Lists
-  const queued = Object.values(state.squads || {})
-    .filter((s) => s.status === "Queued")
-    .sort((a, b) => (a.queueOrder || 0) - (b.queueOrder || 0));
-  document.getElementById("queueCountBadge").textContent = `${queued.length} Squads`;
-  const pubQueueEl = document.getElementById("publicQueueList");
-  pubQueueEl.innerHTML = queued.length
-    ? queued
-        .map(
-          (s, idx) => `
-      <div class="item-row">
-        <div>
-          <h4>#${idx + 1} • ${escapeHtml(s.name)} <span class="badge-info">${s.id}</span></h4>
-          <p>${s.players.map((p) => `${p.role}: ${escapeHtml(p.name)}`).join(" | ")}</p>
-        </div>
-        <span class="chip">${escapeHtml(s.powerUp)}</span>
-      </div>`
-        )
-        .join("")
-    : `<p class="muted">No squads currently waiting in the active queue.</p>`;
-
-  const poolEntries = Object.values(state.pool || {}).sort((a, b) => a.createdAt - b.createdAt);
-  document.getElementById("poolCountBadge").textContent = `${poolEntries.length} Waiting`;
-  const renderPoolItem = (e, allowRemove) => `
-    <div class="item-row">
-      <div>
-        <h4>${e.players.length === 2 ? "👥 Duo (2/3)" : "🧍 Solo (1/3)"} • ${e.players.map((p) => escapeHtml(p.name)).join(" & ")}</h4>
-        <p>${escapeHtml(e.channel)} • Needs ${3 - e.players.length} more player(s) to auto-form Trio</p>
-      </div>
-      ${allowRemove ? `<button class="btn btn-danger btn-sm" data-del-pool="${e.poolId}" type="button">Remove</button>` : ""}
-    </div>`;
-
-  document.getElementById("publicPoolList").innerHTML = poolEntries.length
-    ? poolEntries.map((e) => renderPoolItem(e, false)).join("")
-    : `<p class="muted">Matchmaking pool is currently empty — all solos &amp; duos have been paired into Trios!</p>`;
-
-  document.getElementById("staffPoolList").innerHTML = poolEntries.length
-    ? poolEntries.map((e) => renderPoolItem(e, true)).join("")
-    : `<p class="muted">No unmatched solos or duos waiting.</p>`;
-
-  // Pre-Registered Check-In List
-  const filterQ = (document.getElementById("checkinFilterInput").value || "").toLowerCase().trim();
-  const preRegs = Object.values(state.squads || {}).filter(
-    (s) =>
-      s.status === "Pre-Registered" &&
-      (!filterQ ||
-        s.name.toLowerCase().includes(filterQ) ||
-        s.id.toLowerCase().includes(filterQ) ||
-        s.players.some((p) => p.name.toLowerCase().includes(filterQ) || p.gucId.toLowerCase().includes(filterQ)))
+  saveLocalState();
+  mySquadId = finalTicketId;
+  localStorage.setItem(MY_SQUAD_KEY, finalTicketId);
+  e.target.reset();
+  document.getElementById("regSize").value = "Trio";
+  updateRegRosterFields();
+  refreshAllViews();
+  showScreen("screen-ticket");
+  showToast(
+    autoMatched
+      ? `🎉 Auto-matched into a 3-player Trio (${finalTicketId})!`
+      : `🎫 Ticket ${finalTicketId} (${size}) created!`
   );
-  document.getElementById("preRegCountBadge").textContent = `${preRegs.length} Pending`;
-  document.getElementById("preRegList").innerHTML = preRegs.length
-    ? preRegs
-        .map(
-          (s) => `
-      <div class="item-row">
-        <div>
-          <h4>${escapeHtml(s.name)} <span class="badge-warn">${s.id}</span></h4>
-          <p>${s.players.map((p) => `${escapeHtml(p.name)} (${escapeHtml(p.gucId)})`).join(" • ")}</p>
-        </div>
-        <button class="btn btn-success btn-sm" data-checkin="${s.id}" type="button">✅ Check In &amp; Queue</button>
-      </div>`
-        )
-        .join("")
-    : `<p class="muted">No pre-registered squads awaiting check-in.</p>`;
+}
 
-  // All Squads Table (Staff)
-  const allSquads = Object.values(state.squads || {});
-  document.getElementById("allSquadsCountBadge").textContent = `${allSquads.length} Total`;
-  document.getElementById("allSquadsBody").innerHTML = allSquads.length
-    ? allSquads
-        .map(
-          (s) => `
-      <tr>
-        <td><strong>${s.id}</strong></td>
-        <td>${escapeHtml(s.name)}</td>
-        <td>${s.players.map((p) => `${p.role}: ${escapeHtml(p.name)}`).join("<br>")}</td>
-        <td>${escapeHtml(s.channel)}</td>
-        <td>${escapeHtml(s.powerUp)}</td>
-        <td><span class="badge-info">${escapeHtml(s.status)}</span></td>
-        <td>
-          <div class="btn-group-wrap">
-            ${s.status !== "Queued" ? `<button class="btn btn-success btn-sm" data-checkin="${s.id}" type="button">Queue</button>` : ""}
-            <button class="btn btn-danger btn-sm" data-del-squad="${s.id}" type="button">Delete</button>
-          </div>
-        </td>
-      </tr>`
-        )
-        .join("")
-    : `<tr><td colspan="7" class="muted">No squads registered yet.</td></tr>`;
+function handleSquadLogin(e) {
+  e.preventDefault();
+  const q = document.getElementById("loginSquadQuery").value.trim().toLowerCase();
+  if (!q) return;
 
-  // Staff Team A / B Selectors
-  const selA = document.getElementById("selectTeamA");
-  const selB = document.getElementById("selectTeamB");
-  const optionsHtml =
-    `<option value="">-- Select 3-Player Squad --</option>` +
-    allSquads
-      .map((s) => `<option value="${s.id}">${s.id} — ${escapeHtml(s.name)} [${s.status}]</option>`)
-      .join("");
-  selA.innerHTML = optionsHtml;
-  selB.innerHTML = optionsHtml;
-  selA.value = state.arena.teamAId || "";
-  selB.value = state.arena.teamBId || "";
+  const squads = Object.values(state.squads || {});
+  const match = squads.find(
+    (s) =>
+      (s.id && s.id.toLowerCase() === q) ||
+      (s.name && s.name.toLowerCase() === q) ||
+      (s.captain && s.captain.toLowerCase() === q) ||
+      (s.phone && s.phone.replace(/\s+/g, "") === q.replace(/\s+/g, "")) ||
+      (s.teammate2?.name && s.teammate2.name.toLowerCase() === q) ||
+      (s.teammate3?.name && s.teammate3.name.toLowerCase() === q)
+  );
 
-  document.getElementById("sunsetZoneSelect").value = state.arena.sunsetZone || "None";
-  document.getElementById("matchStageSelect").value = state.arena.stage || "QUALIFIER";
-  document.getElementById("scoringSunsetNote").textContent = `Sunset Zone: ${state.arena.sunsetZone || "None"}`;
-  document.getElementById("qz1NameA").textContent = squadA ? squadA.name : "Team A";
-  document.getElementById("qz1NameB").textContent = squadB ? squadB.name : "Team B";
-  document.getElementById("scNameA").textContent = squadA ? `${squadA.name} (${squadA.id})` : "Team A";
-  document.getElementById("scNameB").textContent = squadB ? `${squadB.name} (${squadB.id})` : "Team B";
-
-  // Leaderboard
-  const ranked = getRankedSquads();
-  document.getElementById("rankedCountBadge").textContent = `${ranked.length} Scored Squads`;
-  document.getElementById("leaderboardBody").innerHTML = ranked.length
-    ? ranked
-        .map((s, idx) => {
-          const b = s.bestBreakdown || {};
-          return `
-        <tr class="${idx < 4 ? "top4-row" : ""}">
-          <td><strong>#${idx + 1} ${idx < 4 ? "⭐" : ""}</strong></td>
-          <td><strong>${escapeHtml(s.name)}</strong> <small class="muted">(${s.id})</small></td>
-          <td>${s.players.map((p) => escapeHtml(p.name)).join(", ")}</td>
-          <td>${b.z1 ?? "-"}</td>
-          <td>${b.z2 ?? "-"}</td>
-          <td>${b.z3 ?? "-"}</td>
-          <td>+${b.winBonus ?? 0}</td>
-          <td><strong>${s.bestScore}</strong></td>
-          <td>${s.bestTiebreakSec}s</td>
-        </tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="9" class="muted">No completed matches scored yet. Top 4 squads advance to Thursday Dec 17 Finals.</td></tr>`;
-
-  // Finals Bracket
-  const f = state.finale;
-  for (const slot of ["SF1_A", "SF1_B", "SF2_A", "SF2_B", "FINAL_A", "FINAL_B"]) {
-    document.getElementById(`b_${slot}_name`).textContent = f[slot]?.name || "TBD";
-    document.getElementById(`b_${slot}_score`).textContent = f[slot]?.score ?? 0;
-    const inpName = document.getElementById(`f_${slot}_name`);
-    const inpScore = document.getElementById(`f_${slot}_score`);
-    if (document.activeElement !== inpName) inpName.value = f[slot]?.name || "";
-    if (document.activeElement !== inpScore) inpScore.value = f[slot]?.score ?? 0;
+  if (!match) {
+    showToast("❌ Squad not found. Check your ID/Name or register first.");
+    return;
   }
 
-  const champBanner = document.getElementById("championBanner");
-  const fa = Number(f.FINAL_A?.score || 0);
-  const fb = Number(f.FINAL_B?.score || 0);
-  if (fa > 0 || fb > 0) {
-    champBanner.classList.remove("hidden");
-    document.getElementById("championName").textContent =
-      fa >= fb ? f.FINAL_A.name : f.FINAL_B.name;
+  mySquadId = match.id;
+  localStorage.setItem(MY_SQUAD_KEY, match.id);
+  document.getElementById("loginSquadQuery").value = "";
+  refreshAllViews();
+  showScreen("screen-ticket");
+  showToast(`✅ Checked in as ${match.name}!`);
+}
+
+function logoutSquadTicket() {
+  mySquadId = "";
+  localStorage.removeItem(MY_SQUAD_KEY);
+  updateMyTicketNav();
+  showScreen("screen-checkin");
+}
+
+function toggleTicketRosterEditor(forceState) {
+  const box = document.getElementById("ticketRosterEditBox");
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  if (!box || !sq) return;
+  const show = typeof forceState === "boolean" ? forceState : box.style.display === "none";
+  box.style.display = show ? "block" : "none";
+  if (show) {
+    const normalizedSize = ["Solo", "Duo", "Trio"].includes(sq.size) ? sq.size : "Trio";
+    document.getElementById("editTicketSize").value = normalizedSize;
+    document.getElementById("editTicketP2Name").value = (sq.teammate2 && sq.teammate2.name) || "";
+    document.getElementById("editTicketP2Phone").value = (sq.teammate2 && sq.teammate2.phone) || "";
+    document.getElementById("editTicketP3Name").value = (sq.teammate3 && sq.teammate3.name) || "";
+    document.getElementById("editTicketP3Phone").value = (sq.teammate3 && sq.teammate3.phone) || "";
+    syncTicketRosterEditorVisibility();
+  }
+}
+
+function syncTicketRosterEditorVisibility() {
+  const sz = document.getElementById("editTicketSize").value;
+  document.getElementById("editTicketP2Row").style.display = sz === "Solo" ? "none" : "grid";
+  document.getElementById("editTicketP3Row").style.display = sz === "Trio" ? "grid" : "none";
+}
+
+async function saveTicketRosterUpdate() {
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  if (!sq) return;
+  const size = document.getElementById("editTicketSize").value;
+  const p2Name = size !== "Solo" ? document.getElementById("editTicketP2Name").value.trim() : "";
+  const p2Phone = size !== "Solo" ? document.getElementById("editTicketP2Phone").value.trim() : "";
+  const p3Name = size === "Trio" ? document.getElementById("editTicketP3Name").value.trim() : "";
+  const p3Phone = size === "Trio" ? document.getElementById("editTicketP3Phone").value.trim() : "";
+  const members = [p2Name, p3Name].filter(Boolean).join(", ");
+
+  const patch = {
+    size,
+    teammate2: { name: p2Name, phone: p2Phone },
+    teammate3: { name: p3Name, phone: p3Phone },
+    members
+  };
+  Object.assign(sq, patch);
+  saveLocalState();
+  refreshAllViews();
+  toggleTicketRosterEditor(false);
+  if (db) {
+    await update(ref(db, "squads/" + sq.id), patch);
+  }
+  showToast("✅ Squad roster updated!");
+}
+
+function renderMyTicket() {
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  if (!sq) return;
+
+  document.getElementById("ticketIdText").textContent = sq.id;
+  document.getElementById("ticketSquadName").textContent = sq.name;
+  const fmtBadge = sq.size || "Trio";
+  document.getElementById("ticketMetaText").textContent = `Captain: ${sq.captain} · ${fmtBadge} · ${sq.day}`;
+  document.getElementById("ticketRosterText").textContent = sq.members
+    ? `Teammates: ${sq.members}`
+    : `${fmtBadge} Squad`;
+
+  const waiting = Object.values(state.squads || {})
+    .filter((s) => s.status === "Waiting" || s.status === "OnDeck")
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const posIdx = waiting.findIndex((s) => s.id === sq.id);
+  document.getElementById("ticketQueuePos").textContent =
+    sq.status === "Playing"
+      ? sq.lane || "ARENA"
+      : sq.status === "Finished" || sq.status === "Scored"
+      ? "DONE"
+      : posIdx >= 0
+      ? `#${posIdx + 1}`
+      : "—";
+
+  const pill = document.getElementById("ticketStatusPill");
+  const banner = document.getElementById("ticketCallBanner");
+  const z1Panel = document.getElementById("ticketZ1BuzzerPanel");
+  pill.className = "ticket-status-pill";
+
+  if (sq.status === "Playing") {
+    pill.classList.add("called");
+    pill.textContent = `🚨 CALLED · ${sq.lane || "ARENA"}`;
+    banner.classList.add("visible");
+    document.getElementById("callBannerHeadline").textContent = `YOUR SQUAD IS UP! (${sq.lane || "ARENA"})`;
+    document.getElementById("callBannerSub").textContent = `${sq.name} (${sq.id}), report to ${sq.lane || "the arena"} immediately!`;
+    z1Panel.style.display = "block";
+    syncTicketBuzzerButton(sq);
+  } else if (sq.status === "OnDeck") {
+    pill.classList.add("ondeck");
+    pill.textContent = "⏳ ON DECK — GET READY";
+    banner.classList.add("visible");
+    document.getElementById("callBannerHeadline").textContent = "GET READY — YOU’RE ON DECK!";
+    document.getElementById("callBannerSub").textContent = "Head toward the staging area. Your match starts next!";
+    z1Panel.style.display = "none";
+  } else if (sq.status === "Finished" || sq.status === "Scored") {
+    pill.classList.add("done");
+    pill.textContent = "✅ Run Completed";
+    banner.classList.remove("visible");
+    z1Panel.style.display = "none";
   } else {
-    champBanner.classList.add("hidden");
+    pill.textContent = "Waiting in Queue";
+    banner.classList.remove("visible");
+    z1Panel.style.display = "none";
   }
 
-  recalculateScorePreview();
+  const alertKey = `${sq.id}_${sq.status}_${sq.callNonce || 0}`;
+  if ((sq.status === "Playing" || sq.status === "OnDeck") && alertKey !== lastAlertedKey) {
+    lastAlertedKey = alertKey;
+    triggerDeviceBuzzAndChime();
+  }
+
+  document.getElementById("tScoreZ1").textContent = sq.z1 || 0;
+  document.getElementById("tScoreZ2").textContent = sq.z2 || 0;
+  document.getElementById("tScoreZ3").textContent = sq.z3 || 0;
+  document.getElementById("tScoreTotal").textContent = sq.total || 0;
+}
+
+function syncTicketBuzzerButton(sq) {
+  const btn = document.getElementById("ticketBigBuzzerBtn");
+  const note = document.getElementById("ticketBuzzerStatusNote");
+  const bz = state.zone1.buzzer || {};
+  const mySide = sq.lane === "Lane B" ? "B" : "A";
+
+  btn.classList.remove("won", "locked");
+  if (!bz.lockedSide) {
+    btn.disabled = false;
+    btn.innerHTML = `<span>🔔 BUZZ IN!</span><span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap first to answer!</span>`;
+    note.textContent = "🟢 Buzzer is OPEN — ready for next question!";
+  } else if (bz.lockedSide === mySide || bz.squadId === sq.id) {
+    btn.disabled = true;
+    btn.classList.add("won");
+    btn.innerHTML = `<span>✅ YOU BUZZED FIRST!</span><span style="font-size:0.84rem;font-weight:600;">Give your answer to the Referee now!</span>`;
+    note.textContent = "🏆 Locked for your squad!";
+  } else {
+    btn.disabled = true;
+    btn.classList.add("locked");
+    btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(bz.squadName || "Lane " + bz.lockedSide)} buzzed first</span>`;
+    note.textContent = "Wait for the Referee to reset the buzzer for the next question.";
+  }
+}
+
+function triggerDeviceBuzzAndChime() {
+  if (navigator.vibrate) {
+    navigator.vibrate([450, 150, 450, 150, 800]);
+  }
+  playChime();
+}
+
+function enableAndTestBuzz() {
+  triggerDeviceBuzzAndChime();
+  document.getElementById("alertStatusText").textContent = "Alerts active! Your phone just buzzed.";
+  showToast("📳 Phone buzz & chime active!");
+}
+
+function acknowledgeCallUp() {
+  document.getElementById("ticketCallBanner").classList.remove("visible");
+  showToast("🙌 Good luck in the arena!");
+}
+
+/* ==========================================================================
+   7. PUBLIC STANDINGS
+   ========================================================================== */
+function renderStandings() {
+  const list = Object.values(state.squads || {}).sort((a, b) => (b.total || 0) - (a.total || 0));
+  const tbody = document.getElementById("standingsBody");
+  if (!tbody) return;
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">No squads registered yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list
+    .map(
+      (s, idx) => `
+    <tr>
+      <td style="font-weight:800;color:${idx < 4 ? "var(--ieee-blue)" : "var(--text-muted)"};">#${idx + 1} ${idx < 4 ? "⭐" : ""}</td>
+      <td>
+        <strong>${escapeHtml(s.name)}</strong>
+        <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(s.id)} · ${escapeHtml(s.size || "Trio")}</div>
+      </td>
+      <td style="font-family:'JetBrains Mono',monospace;">${s.z1 || 0}</td>
+      <td style="font-family:'JetBrains Mono',monospace;">${s.z2 || 0}</td>
+      <td style="font-family:'JetBrains Mono',monospace;">${s.z3 || 0}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-weight:800;color:var(--ieee-blue-dark);">${s.total || 0}</td>
+    </tr>
+  `
+    )
+    .join("");
+}
+
+/* ==========================================================================
+   8. ROLE-SEPARATED STAFF PORTAL
+   ========================================================================== */
+function openStaffLogin() {
+  showScreen("screen-staff-login");
+  setTimeout(() => document.getElementById("staffPinInput").focus(), 60);
+}
+
+function selectStaffRole(role, cardEl) {
+  selectedStaffRole = role;
+  document.querySelectorAll(".role-card").forEach((c) => c.classList.remove("selected"));
+  cardEl.classList.add("selected");
+}
+
+function switchStaffStation(role) {
+  activeStaffRole = role;
+  if (role === "queue") {
+    renderQueueMarshalList();
+    updateActiveLanesUI();
+    showScreen("station-queue");
+  } else if (role === "referee") {
+    updateActiveLanesUI();
+    syncRefClockUI();
+    renderZone1RefereePanel();
+    showScreen("station-referee");
+  } else if (role === "zone1") {
+    renderZone1LiveStation();
+    showScreen("station-zone1");
+  } else if (role === "scorekeeper") {
+    loadedSkSquadA = "";
+    loadedSkSquadB = "";
+    populateScorekeeperDropdowns();
+    showScreen("station-scorekeeper");
+  } else if (role === "admin") {
+    populateAdminEditor();
+    showScreen("station-admin");
+  }
+}
+
+async function unlockSelectedStation() {
+  const pin = document.getElementById("staffPinInput").value.trim();
+  const email = document.getElementById("staffEmailInput").value.trim();
+
+  if (!pin) {
+    showToast("Enter the Staff PIN.");
+    return;
+  }
+
+  if (auth && email && !STAFF_PINS.includes(pin)) {
+    try {
+      await signInWithEmailAndPassword(auth, email, pin);
+    } catch (err) {
+      showToast("⚠️ Auth error: " + err.message);
+      return;
+    }
+  } else if (!STAFF_PINS.includes(pin)) {
+    showToast("❌ Incorrect Staff PIN.");
+    return;
+  }
+
+  document.getElementById("staffPinInput").value = "";
+  switchStaffStation(selectedStaffRole);
+}
+
+function exitStaffStation() {
+  activeStaffRole = null;
+  goHome();
+}
+
+/* ==========================================================================
+   9. STATION A: QUEUE MARSHAL
+   ========================================================================== */
+function updateActiveLanesUI() {
+  const squads = Object.values(state.squads || {});
+  const laneA = squads.find((s) => s.status === "Playing" && s.lane === "Lane A");
+  const laneB = squads.find((s) => s.status === "Playing" && s.lane === "Lane B");
+
+  const labelA = laneA ? `${laneA.id} · ${laneA.name}` : "Empty";
+  const labelB = laneB ? `${laneB.id} · ${laneB.name}` : "Empty";
+
+  const qmA = document.getElementById("qmLaneA");
+  const qmB = document.getElementById("qmLaneB");
+  const refA = document.getElementById("refLaneA");
+  const refB = document.getElementById("refLaneB");
+  if (qmA) qmA.textContent = labelA;
+  if (qmB) qmB.textContent = labelB;
+  if (refA) refA.textContent = labelA;
+  if (refB) refB.textContent = labelB;
+
+  const strip = document.getElementById("liveArenaStrip");
+  const stripMatch = document.getElementById("liveStripMatchText");
+  if (strip && stripMatch) {
+    if (laneA || laneB || state.timer.running) {
+      strip.classList.add("visible");
+      stripMatch.textContent = `🏟️ Arena Live: ${labelA} vs ${labelB}`;
+    } else {
+      strip.classList.remove("visible");
+    }
+  }
+
+  const cardA = document.getElementById("qmLaneACard");
+  const cardB = document.getElementById("qmLaneBCard");
+  const subA = document.getElementById("qmLaneASub");
+  const subB = document.getElementById("qmLaneBSub");
+  const actA = document.getElementById("qmLaneAActions");
+  const actB = document.getElementById("qmLaneBActions");
+
+  if (cardA && subA && actA) {
+    if (laneA) {
+      cardA.classList.add("occupied");
+      subA.textContent = `${laneA.size || "Trio"} · Capt. ${laneA.captain} (${laneA.phone || ""})`;
+      actA.style.display = "flex";
+      actA.innerHTML = `
+        <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${laneA.id}', 'Lane A')">✅ Finish</button>
+        <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${laneA.id}', 'Lane B')">⇄ Move to B</button>
+        <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${laneA.id}')">↩ Back to Queue</button>
+        <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${laneA.id}')">📳 Buzz</button>
+      `;
+    } else {
+      cardA.classList.remove("occupied");
+      subA.textContent = "Ready for next squad";
+      actA.style.display = "none";
+      actA.innerHTML = "";
+    }
+  }
+
+  if (cardB && subB && actB) {
+    if (laneB) {
+      cardB.classList.add("occupied");
+      subB.textContent = `${laneB.size || "Trio"} · Capt. ${laneB.captain} (${laneB.phone || ""})`;
+      actB.style.display = "flex";
+      actB.innerHTML = `
+        <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${laneB.id}', 'Lane B')">✅ Finish</button>
+        <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${laneB.id}', 'Lane A')">⇄ Move to A</button>
+        <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${laneB.id}')">↩ Back to Queue</button>
+        <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${laneB.id}')">📳 Buzz</button>
+      `;
+    } else {
+      cardB.classList.remove("occupied");
+      subB.textContent = "Ready for next squad";
+      actB.style.display = "none";
+      actB.innerHTML = "";
+    }
+  }
+}
+
+async function assignSquadToLane(id, targetLane) {
+  const sq = state.squads[id];
+  if (!sq) return;
+
+  const existing = Object.values(state.squads || {}).find(
+    (s) => s.status === "Playing" && s.lane === targetLane && s.id !== id
+  );
+  if (existing) {
+    const ok = confirm(
+      `${targetLane} currently has ${existing.id} (${existing.name}). Return them to Waiting and put ${sq.name} in ${targetLane}?`
+    );
+    if (!ok) return;
+    existing.status = "Waiting";
+    existing.lane = "";
+    if (db) {
+      await update(ref(db, "squads/" + existing.id), { status: "Waiting", lane: "" });
+    }
+  }
+
+  const patch = {
+    status: "Playing",
+    lane: targetLane,
+    lastLane: targetLane,
+    callNonce: (sq.callNonce || 0) + 1
+  };
+  Object.assign(sq, patch);
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "squads/" + id), patch);
+  }
+  showToast(`📳 Buzz sent to ${sq.name} (${targetLane})!`);
+}
+
+async function swapOrMoveActiveLane(id, newLane) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  const oldLane = sq.lane || (newLane === "Lane A" ? "Lane B" : "Lane A");
+  const otherSq = Object.values(state.squads || {}).find(
+    (s) => s.status === "Playing" && s.lane === newLane && s.id !== id
+  );
+
+  sq.lane = newLane;
+  sq.lastLane = newLane;
+  sq.callNonce = (sq.callNonce || 0) + 1;
+
+  if (otherSq) {
+    otherSq.lane = oldLane;
+    otherSq.lastLane = oldLane;
+    otherSq.callNonce = (otherSq.callNonce || 0) + 1;
+  }
+
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "squads/" + sq.id), {
+      lane: sq.lane,
+      lastLane: sq.lastLane,
+      callNonce: sq.callNonce
+    });
+    if (otherSq) {
+      await update(ref(db, "squads/" + otherSq.id), {
+        lane: otherSq.lane,
+        lastLane: otherSq.lastLane,
+        callNonce: otherSq.callNonce
+      });
+    }
+  }
+  showToast(
+    otherSq ? `⇄ Swapped ${sq.name} & ${otherSq.name}!` : `⇄ Moved ${sq.name} to ${newLane}!`
+  );
+}
+
+async function returnLaneSquadToQueue(id) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  const patch = { status: "Waiting", lane: "" };
+  Object.assign(sq, patch);
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "squads/" + id), patch);
+  }
+  showToast(`↩ Returned ${sq.name} to the waiting queue.`);
+}
+
+async function finishLaneSquad(id, laneName) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  const patch = {
+    status: "Finished",
+    lane: "",
+    lastLane: laneName || sq.lastLane || sq.lane || ""
+  };
+  Object.assign(sq, patch);
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "squads/" + id), patch);
+  }
+  showToast(`✅ ${sq.name} finished & sent to Scorekeepers!`);
+}
+
+async function rebuzzLaneSquad(id) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  const nextNonce = (sq.callNonce || 0) + 1;
+  sq.callNonce = nextNonce;
+  saveLocalState();
+  if (db) {
+    await update(ref(db, "squads/" + id), { callNonce: nextNonce });
+  }
+  showToast(`📳 Re-buzzed ${sq.name} (${sq.lane})!`);
+}
+
+async function deleteSquadFromQueue(id) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  if (!confirm(`Remove ${sq.id} (${sq.name}) from the queue?`)) return;
+  delete state.squads[id];
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await remove(ref(db, "squads/" + id));
+  }
+  showToast(`🗑️ Removed ${sq.name}.`);
+}
+
+async function runManualAutoPair() {
+  const res = await autoPairWaitingSolosAndDuos();
+  saveLocalState();
+  refreshAllViews();
+  showToast(
+    res.pairedCount > 0
+      ? `🎉 Paired ${res.pairedCount} Trio squad(s) from waiting Solos & Duos!`
+      : "ℹ️ Not enough waiting Solos/Duos to form a full Trio yet."
+  );
+}
+
+function renderQueueMarshalList() {
+  const container = document.getElementById("qmSquadList");
+  if (!container) return;
+  const query = (document.getElementById("qmSearchInput")?.value || "").trim().toLowerCase();
+
+  const allSquads = Object.values(state.squads || {});
+  const playingCount = allSquads.filter((s) => s.status === "Playing").length;
+  const completedCount = allSquads.filter(
+    (s) => s.status === "Finished" || s.status === "Scored"
+  ).length;
+
+  const waitingSquads = allSquads
+    .filter((s) => s.status === "Waiting" || s.status === "OnDeck")
+    .filter(
+      (s) =>
+        !query ||
+        s.name.toLowerCase().includes(query) ||
+        s.id.toLowerCase().includes(query) ||
+        s.captain.toLowerCase().includes(query)
+    )
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  const statsEl = document.getElementById("qmQueueStats");
+  if (statsEl) {
+    statsEl.textContent = `Waiting in Queue: ${waitingSquads.length} · In Active Lanes: ${playingCount} · Finished/Scored (Removed): ${completedCount}`;
+  }
+
+  if (!waitingSquads.length) {
+    container.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads waiting in queue right now.</div>`;
+    return;
+  }
+
+  container.innerHTML = waitingSquads
+    .map((s) => {
+      const isOnDeck = s.status === "OnDeck";
+      return `
+        <div class="queue-item ${isOnDeck ? "on-deck" : ""}">
+          <div>
+            <div style="font-weight:800;color:var(--ieee-blue-dark);">
+              ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
+              <span style="font-size:0.74rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg-subtle);color:var(--text-secondary);margin-left:5px;">
+                ${escapeHtml(s.size || "Trio")}
+              </span>
+              <span style="font-size:0.74rem;font-weight:700;padding:2px 8px;border-radius:999px;background:${
+                isOnDeck ? "var(--xmas-gold)" : "var(--ieee-blue-light)"
+              };color:${isOnDeck ? "#0f172a" : "var(--ieee-blue)"};margin-left:4px;">
+                ${isOnDeck ? "⏳ On Deck" : "Waiting"}
+              </span>
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
+              Capt. ${escapeHtml(s.captain)} · ${escapeHtml(s.phone || "")}${
+                s.members ? " · Team: " + escapeHtml(s.members) : ""
+              }
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="toggleOnDeckState('${s.id}')">${
+              isOnDeck ? "↩ Waiting" : "⏳ On Deck"
+            }</button>
+            <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane A')">📳 Lane A</button>
+            <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane B')">📳 Lane B</button>
+            <button class="btn btn-ghost btn-sm" onclick="deleteSquadFromQueue('${s.id}')" title="Remove Squad">✕</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function toggleOnDeckState(id) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  const nextStatus = sq.status === "OnDeck" ? "Waiting" : "OnDeck";
+  const patch = {
+    status: nextStatus,
+    lane: "",
+    callNonce: (sq.callNonce || 0) + 1
+  };
+  Object.assign(sq, patch);
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "squads/" + id), patch);
+  }
+  showToast(
+    nextStatus === "OnDeck" ? `⏳ ${sq.name} called On Deck!` : `Returned ${sq.name} to Waiting.`
+  );
+}
+
+/* ==========================================================================
+   10. ZONE 1 LIVE BUZZER + QUESTIONS & ANSWERS
+   ========================================================================== */
+function handleZone1BuzzerSideEffect() {
+  const bz = state.zone1.buzzer || {};
+  if (bz.lockedSide && bz.buzzedAtMs && bz.buzzedAtMs !== lastBuzzHandledAt) {
+    lastBuzzHandledAt = bz.buzzedAtMs;
+    if (activeStaffRole === "referee" || activeStaffRole === "zone1") {
+      playChime(bz.lockedSide === "A" ? 880 : 660, 0.35);
+      showToast(`🔔 BUZZED FIRST: Lane ${bz.lockedSide} (${bz.squadName || "Squad"})!`);
+    }
+  }
+}
+
+async function commitZone1Buzz(side, squadId, squadName) {
+  if (state.zone1.buzzer && state.zone1.buzzer.lockedSide) return false;
+  const buzzPayload = {
+    lockedSide: side,
+    squadId: squadId || "",
+    squadName: squadName || "Lane " + side,
+    buzzedAtMs: getNowMs()
+  };
+
+  if (db) {
+    let won = false;
+    await runTransaction(ref(db, "zone1/buzzer"), (curr) => {
+      if (curr && curr.lockedSide) return;
+      won = true;
+      return buzzPayload;
+    });
+    return won;
+  } else {
+    state.zone1.buzzer = buzzPayload;
+    saveLocalState();
+    handleZone1BuzzerSideEffect();
+    refreshAllViews();
+    return true;
+  }
+}
+
+async function triggerZone1BuzzFromTicket() {
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  if (!sq || sq.status !== "Playing") return;
+  const side = sq.lane === "Lane B" ? "B" : "A";
+  const ok = await commitZone1Buzz(side, sq.id, sq.name);
+  if (ok && navigator.vibrate) navigator.vibrate([250, 80, 250]);
+}
+
+async function triggerZone1BuzzFromPad() {
+  const laneName = document.getElementById("padLaneSelect").value;
+  const side = laneName === "Lane B" ? "B" : "A";
+  const activeSq = Object.values(state.squads || {}).find(
+    (s) => s.status === "Playing" && s.lane === laneName
+  );
+  const ok = await commitZone1Buzz(
+    side,
+    activeSq ? activeSq.id : "",
+    activeSq ? activeSq.name : laneName
+  );
+  if (ok && navigator.vibrate) navigator.vibrate([250, 80, 250]);
+}
+
+function renderBuzzerPadUI() {
+  const sel = document.getElementById("padLaneSelect");
+  const lbl = document.getElementById("padSquadLabel");
+  const btn = document.getElementById("padBigBuzzerBtn");
+  const info = document.getElementById("padLockInfo");
+  if (!sel || !btn) return;
+
+  const laneName = sel.value;
+  const side = laneName === "Lane B" ? "B" : "A";
+  const activeSq = Object.values(state.squads || {}).find(
+    (s) => s.status === "Playing" && s.lane === laneName
+  );
+  if (lbl) {
+    lbl.textContent = activeSq
+      ? `${laneName}: ${activeSq.id} · ${activeSq.name}`
+      : `${laneName} (Ready)`;
+  }
+
+  const bz = state.zone1.buzzer || {};
+  btn.classList.remove("won", "locked");
+  if (!bz.lockedSide) {
+    btn.disabled = false;
+    btn.innerHTML = `<span>🔔 BUZZ IN (${laneName.toUpperCase()})</span><span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap first to answer!</span>`;
+    if (info) info.textContent = "🟢 Buzzer Open";
+  } else if (bz.lockedSide === side) {
+    btn.disabled = true;
+    btn.classList.add("won");
+    btn.innerHTML = `<span>✅ ${laneName.toUpperCase()} BUZZED FIRST!</span><span style="font-size:0.84rem;font-weight:600;">Answer the question now!</span>`;
+    if (info) info.textContent = "🏆 Locked for " + laneName;
+  } else {
+    btn.disabled = true;
+    btn.classList.add("locked");
+    btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(bz.squadName || "Lane " + bz.lockedSide)} buzzed first</span>`;
+    if (info) info.textContent = "Wait for Referee reset";
+  }
+}
+
+async function manualTriggerBuzz(side) {
+  const laneName = side === "B" ? "Lane B" : "Lane A";
+  const activeSq = Object.values(state.squads || {}).find(
+    (s) => s.status === "Playing" && s.lane === laneName
+  );
+  await commitZone1Buzz(
+    side,
+    activeSq ? activeSq.id : "",
+    activeSq ? activeSq.name : laneName
+  );
+}
+
+async function resetZone1Buzzer() {
+  const emptyBuzz = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+  state.zone1.buzzer = emptyBuzz;
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await set(ref(db, "zone1/buzzer"), emptyBuzz);
+  }
+  showToast("🔓 Zone 1 Buzzer reset & open!");
+}
+
+async function stepZ1Question(delta, alsoResetBuzzer = false) {
+  const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
+  const total = list.length || 1;
+  let nextIdx = (state.zone1.currentQIndex + delta) % total;
+  if (nextIdx < 0) nextIdx += total;
+
+  state.zone1.currentQIndex = nextIdx;
+  state.zone1.revealed = true;
+  if (alsoResetBuzzer) {
+    state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+  }
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "zone1"), {
+      currentQIndex: nextIdx,
+      revealed: true,
+      ...(alsoResetBuzzer ? { buzzer: state.zone1.buzzer } : {})
+    });
+  }
+}
+
+async function toggleZ1QuestionReveal() {
+  const nextRev = !state.zone1.revealed;
+  state.zone1.revealed = nextRev;
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await set(ref(db, "zone1/revealed"), nextRev);
+  }
+}
+
+function renderZone1RefereePanel() {
+  const bzBar = document.getElementById("refBuzzerBar");
+  const bzText = document.getElementById("refBuzzerText");
+  const qBadge = document.getElementById("refQBadge");
+  const qBody = document.getElementById("refQBody");
+  const qHidden = document.getElementById("refHiddenNotice");
+  const qText = document.getElementById("refQuestionText");
+  const aBox = document.getElementById("refAnswerBox");
+  if (!bzBar || !qText) return;
+
+  const bz = state.zone1.buzzer || {};
+  if (bz.lockedSide) {
+    bzBar.classList.add("locked");
+    bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
+  } else {
+    bzBar.classList.remove("locked");
+    bzText.textContent = "🟢 Buzzer Open — Waiting for players...";
+  }
+
+  const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
+  const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
+  const item = list[idx] || { q: "No questions loaded", a: "—" };
+
+  qBadge.textContent = `Question ${idx + 1} / ${list.length}`;
+  qText.textContent = item.q;
+  aBox.textContent = `✅ Answer: ${item.a}`;
+
+  if (state.zone1.revealed !== false) {
+    qBody.style.display = "block";
+    qHidden.style.display = "none";
+  } else {
+    qBody.style.display = "none";
+    qHidden.style.display = "block";
+  }
+}
+
+/* ==========================================================================
+   10B. STATION C1: ZONE 1 FAST LIVE SCOREKEEPER
+   ========================================================================== */
+function renderZone1LiveStation() {
+  const bzBar = document.getElementById("z1SkBuzzerBar");
+  const bzText = document.getElementById("z1SkBuzzerText");
+  const qBadge = document.getElementById("z1SkQBadge");
+  const qText = document.getElementById("z1SkQuestionText");
+  const aBox = document.getElementById("z1SkAnswerBox");
+  const selA = document.getElementById("z1SelectA");
+  const selB = document.getElementById("z1SelectB");
+  if (!selA || !selB) return;
+
+  const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
+  const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
+  const item = list[idx] || { q: "No questions loaded", a: "—" };
+  qBadge.textContent = `Question ${idx + 1} / ${list.length}${
+    state.zone1.revealed === false ? " (Hidden on Ref)" : ""
+  }`;
+  qText.textContent = item.q;
+  aBox.textContent = `✅ Answer: ${item.a}`;
+
+  const bz = state.zone1.buzzer || {};
+  const panelA = document.getElementById("z1PanelA");
+  const panelB = document.getElementById("z1PanelB");
+  panelA.classList.remove("buzzed-winner");
+  panelB.classList.remove("buzzed-winner");
+
+  if (bz.lockedSide) {
+    bzBar.classList.add("locked");
+    bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
+    if (bz.lockedSide === "A") panelA.classList.add("buzzed-winner");
+    if (bz.lockedSide === "B") panelB.classList.add("buzzed-winner");
+  } else {
+    bzBar.classList.remove("locked");
+    bzText.textContent = "🟢 Buzzer Open — Ready for next buzz";
+  }
+
+  const eligible = Object.values(state.squads || {}).filter((s) => s.status !== "Scored");
+  const laneASq = eligible.find((s) => s.status === "Playing" && s.lane === "Lane A");
+  const laneBSq = eligible.find((s) => s.status === "Playing" && s.lane === "Lane B");
+
+  const optsHtml =
+    `<option value="">— Select Squad —</option>` +
+    eligible
+      .map(
+        (s) =>
+          `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)} (${s.lane || s.status})</option>`
+      )
+      .join("");
+
+  const prevA = selA.value;
+  const prevB = selB.value;
+  selA.innerHTML = optsHtml;
+  selB.innerHTML = optsHtml;
+
+  if (laneASq) selA.value = laneASq.id;
+  else if (prevA && eligible.some((s) => s.id === prevA)) selA.value = prevA;
+
+  if (laneBSq) selB.value = laneBSq.id;
+  else if (prevB && eligible.some((s) => s.id === prevB)) selB.value = prevB;
+
+  syncZ1PanelCounts("A", selA.value);
+  syncZ1PanelCounts("B", selB.value);
+}
+
+function syncZ1PanelCounts(side, squadId) {
+  const sq = squadId ? state.squads[squadId] : null;
+  const raw = (sq && sq.rawInputs) || {};
+  const c = raw.z1Correct || 0;
+  const w = raw.z1Wrong || 0;
+  const st = raw.z1Steal || 0;
+  const pts = c * 15 - w * 5 + st * 10;
+
+  document.getElementById(`z1Cnt${side}Correct`).textContent = c;
+  document.getElementById(`z1Cnt${side}Wrong`).textContent = w;
+  document.getElementById(`z1Cnt${side}Steal`).textContent = st;
+  document.getElementById(`z1LivePts${side}`).textContent = `${pts} pts`;
+}
+
+async function applyZone1Tap(side, field, delta, advanceQuestion) {
+  const squadId = document.getElementById(`z1Select${side}`).value;
+  const sq = squadId ? state.squads[squadId] : null;
+  if (!sq) {
+    showToast(`⚠️ Select a squad for Lane ${side} first.`);
+    return;
+  }
+
+  const raw = { ...(sq.rawInputs || {}) };
+  if (field === "correct") raw.z1Correct = Math.max(0, (raw.z1Correct || 0) + delta);
+  if (field === "wrong") raw.z1Wrong = Math.max(0, (raw.z1Wrong || 0) + delta);
+  if (field === "steal") raw.z1Steal = Math.max(0, (raw.z1Steal || 0) + delta);
+
+  const z1Pts = (raw.z1Correct || 0) * 15 - (raw.z1Wrong || 0) * 5 + (raw.z1Steal || 0) * 10;
+  sq.rawInputs = raw;
+  sq.z1 = z1Pts;
+  sq.total = (sq.z1 || 0) + (sq.z2 || 0) + (sq.z3 || 0) + (sq.bonus || 0);
+
+  saveLocalState();
+  if (db) {
+    await update(ref(db, "squads/" + sq.id), {
+      z1: sq.z1,
+      total: sq.total,
+      rawInputs: sq.rawInputs
+    });
+  }
+
+  if (advanceQuestion) {
+    await stepZ1Question(1, true);
+  } else {
+    refreshAllViews();
+  }
+  showToast(`⚡ ${sq.name}: Zone 1 = ${z1Pts} pts`);
+}
+
+/* ==========================================================================
+   11. STATION B: REFEREE / MC TIMER ZONE
+   ========================================================================== */
+function getNowMs() {
+  return Date.now() + serverTimeOffset;
+}
+
+function getRemainingSeconds() {
+  const t = state.timer;
+  if (!t.running) return Math.max(0, Math.ceil(t.remainingSec || 0));
+  return Math.max(0, Math.ceil(((t.endTime || 0) - getNowMs()) / 1000));
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function syncRefClockUI() {
+  const rem = getRemainingSeconds();
+  const str = formatTime(rem);
+  const mainClock = document.getElementById("refClockDisplay");
+  const stageClock = document.getElementById("stageClockHuge");
+  const stripClock = document.getElementById("liveStripClock");
+  const statusLbl = document.getElementById("refStatusLabel");
+
+  if (mainClock) {
+    mainClock.textContent = str;
+    mainClock.classList.remove("warning", "danger");
+    if (rem <= 10 && rem > 0) mainClock.classList.add("danger");
+    else if (rem <= 30 && rem > 0) mainClock.classList.add("warning");
+  }
+  if (stageClock) stageClock.textContent = str;
+  if (stripClock) stripClock.textContent = str;
+  if (statusLbl) statusLbl.textContent = state.timer.running ? "🔴 RUNNING" : "⏸ PAUSED / READY";
+
+  if (state.timer.running && rem === 0) {
+    state.timer.running = false;
+    state.timer.remainingSec = 0;
+    playChime(440, 0.6);
+    saveLocalState();
+    if (db && activeStaffRole === "referee") {
+      update(ref(db, "timer"), { running: false, remainingSec: 0 });
+    }
+  }
+}
+
+setInterval(syncRefClockUI, 200);
+
+async function updateTimerState(patch) {
+  state.timer = { ...state.timer, ...patch };
+  syncRefClockUI();
+  saveLocalState();
+  if (db) {
+    await set(ref(db, "timer"), state.timer);
+  }
+}
+
+function setRefPreset(sec) {
+  updateTimerState({ durationSec: sec, remainingSec: sec, running: false, endTime: 0 });
+  showToast(`⏱️ Timer set to ${formatTime(sec)}`);
+}
+
+function startRefTimer() {
+  const rem = getRemainingSeconds() || state.timer.durationSec || 120;
+  updateTimerState({ running: true, remainingSec: rem, endTime: getNowMs() + rem * 1000 });
+}
+
+function pauseRefTimer() {
+  if (!state.timer.running) return;
+  updateTimerState({ running: false, remainingSec: getRemainingSeconds(), endTime: 0 });
+}
+
+function resetRefTimer() {
+  const dur = state.timer.durationSec || 120;
+  updateTimerState({ running: false, remainingSec: dur, endTime: 0 });
+}
+
+function openStageClock() {
+  document.getElementById("stageOverlay").classList.add("open");
+}
+
+function closeStageClock() {
+  document.getElementById("stageOverlay").classList.remove("open");
+}
+
+async function finishActiveMatch() {
+  pauseRefTimer();
+  const active = Object.values(state.squads || {}).filter((s) => s.status === "Playing");
+  if (!active.length) {
+    showToast("No squads currently marked as Playing in Lane A/B.");
+    return;
+  }
+  for (const s of active) {
+    const prevLane = s.lane || s.lastLane || "";
+    s.status = "Finished";
+    s.lastLane = prevLane;
+    s.lane = "";
+    if (db) {
+      await update(ref(db, "squads/" + s.id), {
+        status: "Finished",
+        lane: "",
+        lastLane: prevLane
+      });
+    }
+  }
+  saveLocalState();
+  refreshAllViews();
+  showToast(`✅ Moved ${active.length} squad(s) to Scorekeepers!`);
+}
+
+/* ==========================================================================
+   12. STATION C2: MATCH SCOREKEEPER (SIDE-BY-SIDE LANE A & B + EDIT OLD SCORE)
+   ========================================================================== */
+function toggleScorekeeperMode(forceOldMode) {
+  skEditOldMode = typeof forceOldMode === "boolean" ? forceOldMode : !skEditOldMode;
+  const dualWrap = document.getElementById("skDualModeWrap");
+  const oldWrap = document.getElementById("skEditOldWrap");
+  const btn = document.getElementById("skToggleModeBtn");
+  const heading = document.getElementById("skModeHeading");
+  const desc = document.getElementById("skModeDesc");
+
+  if (skEditOldMode) {
+    dualWrap.style.display = "none";
+    oldWrap.style.display = "block";
+    btn.textContent = "↩ Back to Unscored Matches";
+    heading.textContent = "Edit an Already-Scored Squad";
+    desc.textContent = "Correction mode: only squads that already have saved scores appear here.";
+  } else {
+    dualWrap.style.display = "block";
+    oldWrap.style.display = "none";
+    btn.textContent = "✏️ Edit an Old Score";
+    heading.textContent = "Finished Squads Awaiting Score";
+    desc.textContent =
+      "Score Lane A and Lane B side-by-side at the same time. Once saved, squads are removed from this list so you never double-score a team.";
+  }
+  populateScorekeeperDropdowns();
+}
+
+function populateScorekeeperDropdowns() {
+  const selA = document.getElementById("skSelectA");
+  const selB = document.getElementById("skSelectB");
+  const emptyNotice = document.getElementById("skEmptyNotice");
+  const dualFormWrap = document.getElementById("skDualFormWrap");
+  if (!selA || !selB) return;
+
+  const unscoredFinished = Object.values(state.squads || {}).filter((s) => s.status === "Finished");
+
+  if (!unscoredFinished.length) {
+    emptyNotice.style.display = "block";
+    dualFormWrap.style.display = "none";
+    loadedSkSquadA = "";
+    loadedSkSquadB = "";
+  } else {
+    emptyNotice.style.display = "none";
+    dualFormWrap.style.display = "block";
+
+    const prevA = selA.value;
+    const prevB = selB.value;
+
+    const buildOpts = (excludeId) =>
+      `<option value="">— None / Empty Lane —</option>` +
+      unscoredFinished
+        .filter((s) => !excludeId || s.id !== excludeId)
+        .map(
+          (s) =>
+            `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)}${
+              s.lastLane ? " (" + s.lastLane + ")" : ""
+            }</option>`
+        )
+        .join("");
+
+    const laneASq = unscoredFinished.find((s) => s.lastLane === "Lane A");
+    const laneBSq = unscoredFinished.find((s) => s.lastLane === "Lane B");
+
+    const chosenA =
+      prevA && unscoredFinished.some((s) => s.id === prevA)
+        ? prevA
+        : laneASq
+        ? laneASq.id
+        : unscoredFinished[0].id;
+    const chosenB =
+      prevB && unscoredFinished.some((s) => s.id === prevB) && prevB !== chosenA
+        ? prevB
+        : laneBSq && laneBSq.id !== chosenA
+        ? laneBSq.id
+        : unscoredFinished.find((s) => s.id !== chosenA)?.id || "";
+
+    selA.innerHTML = buildOpts("");
+    selA.value = chosenA;
+    selB.innerHTML = buildOpts(chosenA);
+    selB.value = chosenB;
+
+    // Only reload full inputs when squad changes; otherwise preserve typed Z2/Z3 fields and sync Z1 counts
+    if (loadedSkSquadA !== chosenA) {
+      loadDualSquadIntoCol("A");
+    } else if (chosenA && state.squads[chosenA]) {
+      const rawA = state.squads[chosenA].rawInputs || {};
+      document.getElementById("skA_Z1Correct").value = rawA.z1Correct || 0;
+      document.getElementById("skA_Z1Wrong").value = rawA.z1Wrong || 0;
+      document.getElementById("skA_Z1Steal").value = rawA.z1Steal || 0;
+      recalcDualPreview("A");
+    }
+
+    if (loadedSkSquadB !== chosenB) {
+      loadDualSquadIntoCol("B");
+    } else if (chosenB && state.squads[chosenB]) {
+      const rawB = state.squads[chosenB].rawInputs || {};
+      document.getElementById("skB_Z1Correct").value = rawB.z1Correct || 0;
+      document.getElementById("skB_Z1Wrong").value = rawB.z1Wrong || 0;
+      document.getElementById("skB_Z1Steal").value = rawB.z1Steal || 0;
+      recalcDualPreview("B");
+    }
+  }
+
+  const oldSel = document.getElementById("skOldSelect");
+  const noScoredNotice = document.getElementById("skNoScoredNotice");
+  const oldForm = document.getElementById("skEditOldForm");
+  if (oldSel && noScoredNotice && oldForm) {
+    const scoredSquads = Object.values(state.squads || {}).filter((s) => s.status === "Scored");
+    if (!scoredSquads.length) {
+      noScoredNotice.style.display = "block";
+      oldForm.style.display = "none";
+    } else {
+      noScoredNotice.style.display = "none";
+      oldForm.style.display = "block";
+      const prevOld = oldSel.value;
+      oldSel.innerHTML = scoredSquads
+        .map(
+          (s) =>
+            `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)} [Saved: ${
+              s.total || 0
+            } pts]</option>`
+        )
+        .join("");
+      if (prevOld && scoredSquads.some((s) => s.id === prevOld)) oldSel.value = prevOld;
+      if (!skEditOldMode) loadOldSquadIntoEditor();
+    }
+  }
+}
+
+function loadDualSquadIntoCol(side) {
+  const sel = document.getElementById(`skSelect${side}`);
+  const fieldsWrap = document.getElementById(`skColFields${side}`);
+  if (!sel || !fieldsWrap) return;
+
+  if (side === "A") {
+    loadedSkSquadA = sel.value;
+    const selB = document.getElementById("skSelectB");
+    const unscoredFinished = Object.values(state.squads || {}).filter(
+      (s) => s.status === "Finished"
+    );
+    const prevB = selB.value;
+    selB.innerHTML =
+      `<option value="">— None / Empty Lane —</option>` +
+      unscoredFinished
+        .filter((s) => !sel.value || s.id !== sel.value)
+        .map(
+          (s) =>
+            `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)}${
+              s.lastLane ? " (" + s.lastLane + ")" : ""
+            }</option>`
+        )
+        .join("");
+    if (prevB && prevB !== sel.value && unscoredFinished.some((s) => s.id === prevB)) {
+      selB.value = prevB;
+    }
+  } else {
+    loadedSkSquadB = sel.value;
+  }
+
+  const id = sel.value;
+  const sq = id ? state.squads[id] : null;
+  if (!sq) {
+    fieldsWrap.style.opacity = "0.45";
+    fieldsWrap.style.pointerEvents = "none";
+    return;
+  }
+  fieldsWrap.style.opacity = "1";
+  fieldsWrap.style.pointerEvents = "auto";
+
+  const raw = sq.rawInputs || {};
+  document.getElementById(`sk${side}_Z1Correct`).value = raw.z1Correct || 0;
+  document.getElementById(`sk${side}_Z1Wrong`).value = raw.z1Wrong || 0;
+  document.getElementById(`sk${side}_Z1Steal`).value = raw.z1Steal || 0;
+  document.getElementById(`sk${side}_Z2Sec`).value = raw.z2Sec || 0;
+  document.getElementById(`sk${side}_Z2Faults`).value = raw.z2Faults || 0;
+  document.getElementById(`sk${side}_Z2Done`).checked = raw.z2Done !== false;
+  document.getElementById(`sk${side}_Z2First`).checked = !!raw.z2First;
+  document.getElementById(`sk${side}_Z3Sec`).value = raw.z3Sec || 0;
+  document.getElementById(`sk${side}_Z3Digits`).value = raw.z3Digits || 0;
+  document.getElementById(`sk${side}_Z3Wrong`).value = raw.z3Wrong || 0;
+  document.getElementById(`sk${side}_Z3Unlocked`).checked = !!raw.z3Unlocked;
+  document.getElementById(`sk${side}_Z3First`).checked = !!raw.z3First;
+  document.getElementById(`sk${side}_MatchWin`).value = String(raw.matchWin || 0);
+  document.getElementById(`sk${side}_SunsetZone`).value = raw.sunsetZone || "none";
+  recalcDualPreview(side);
+}
+
+function handleMutualExclusiveCheck(side, key) {
+  const other = side === "A" ? "B" : "A";
+  const meEl = document.getElementById(`sk${side}_${key}`);
+  const otherEl = document.getElementById(`sk${other}_${key}`);
+  if (meEl && meEl.checked && otherEl && otherEl.checked) {
+    otherEl.checked = false;
+    recalcDualPreview(other);
+  }
+  recalcDualPreview(side);
+}
+
+function handleMutualExclusiveWin(side) {
+  const other = side === "A" ? "B" : "A";
+  const meVal = document.getElementById(`sk${side}_MatchWin`).value;
+  const otherEl = document.getElementById(`sk${other}_MatchWin`);
+  if (meVal === "25" && otherEl && otherEl.value === "25") {
+    otherEl.value = "0";
+    recalcDualPreview(other);
+  }
+  recalcDualPreview(side);
+}
+
+function readScoreInputsByPrefix(prefix) {
+  const z1Correct = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Correct`).value || "0", 10));
+  const z1Wrong = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Wrong`).value || "0", 10));
+  const z1Steal = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Steal`).value || "0", 10));
+
+  const z2Sec = Math.max(0, parseInt(document.getElementById(`${prefix}_Z2Sec`).value || "0", 10));
+  const z2Faults = Math.max(0, parseInt(document.getElementById(`${prefix}_Z2Faults`).value || "0", 10));
+  const z2Done = document.getElementById(`${prefix}_Z2Done`).checked;
+  const z2First = document.getElementById(`${prefix}_Z2First`).checked;
+
+  const z3Sec = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Sec`).value || "0", 10));
+  const z3Digits = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Digits`).value || "0", 10));
+  const z3Wrong = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Wrong`).value || "0", 10));
+  const z3Unlocked = document.getElementById(`${prefix}_Z3Unlocked`).checked;
+  const z3First = document.getElementById(`${prefix}_Z3First`).checked;
+
+  const matchWin = parseInt(document.getElementById(`${prefix}_MatchWin`).value || "0", 10);
+  const sunsetZone = document.getElementById(`${prefix}_SunsetZone`).value;
+
+  let z1 = z1Correct * 15 - z1Wrong * 5 + z1Steal * 10;
+
+  const z2EffSec = z2Sec + z2Faults * 2;
+  const z2SpeedPts = z2Done && z2EffSec > 0 ? Math.max(0, Math.floor((120 - z2EffSec) / 2)) : 0;
+  let z2 = (z2Done ? 60 : 0) + z2SpeedPts + (z2First ? 15 : 0);
+
+  const z3SpeedPts = z3Unlocked && z3Sec > 0 ? Math.max(0, Math.floor((120 - z3Sec) / 2)) : 0;
+  let z3 =
+    z3Digits * 15 +
+    (z3Unlocked ? 15 : 0) -
+    z3Wrong * 5 +
+    (z3First ? 15 : 0) +
+    z3SpeedPts;
+
+  if (sunsetZone === "z1") z1 *= 2;
+  if (sunsetZone === "z2") z2 *= 2;
+  if (sunsetZone === "z3") z3 *= 2;
+
+  const bonus = matchWin;
+  const total = z1 + z2 + z3 + bonus;
+
+  return {
+    z1,
+    z2,
+    z3,
+    bonus,
+    total,
+    rawInputs: {
+      z1Correct,
+      z1Wrong,
+      z1Steal,
+      z2Sec,
+      z2Faults,
+      z2Done,
+      z2First,
+      z3Sec,
+      z3Digits,
+      z3Wrong,
+      z3Unlocked,
+      z3First,
+      matchWin,
+      sunsetZone
+    }
+  };
+}
+
+function recalcDualPreview(side) {
+  const res = readScoreInputsByPrefix(`sk${side}`);
+  document.getElementById(`sk${side}_Breakdown`).textContent =
+    `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`;
+  document.getElementById(`sk${side}_Total`).textContent = res.total;
+}
+
+async function submitDualCalculatedScores() {
+  const idA = document.getElementById("skSelectA").value;
+  const idB = document.getElementById("skSelectB").value;
+  const targets = [
+    { id: idA, prefix: "skA" },
+    { id: idB, prefix: "skB" }
+  ].filter((t) => t.id && state.squads[t.id]);
+
+  if (!targets.length) {
+    showToast("⚠️ Select at least one finished squad to score.");
+    return;
+  }
+
+  const savedSummaries = [];
+  for (const t of targets) {
+    const sq = state.squads[t.id];
+    const calc = readScoreInputsByPrefix(t.prefix);
+    const patch = {
+      z1: calc.z1,
+      z2: calc.z2,
+      z3: calc.z3,
+      bonus: calc.bonus,
+      total: calc.total,
+      rawInputs: calc.rawInputs,
+      status: "Scored"
+    };
+    Object.assign(sq, patch);
+    savedSummaries.push(`${sq.name} (${calc.total} pts)`);
+    if (db) {
+      await update(ref(db, "squads/" + sq.id), patch);
+    }
+  }
+
+  loadedSkSquadA = "";
+  loadedSkSquadB = "";
+  saveLocalState();
+  refreshAllViews();
+  showToast(`🏆 Published: ${savedSummaries.join(" & ")}!`);
+}
+
+function loadOldSquadIntoEditor() {
+  const id = document.getElementById("skOldSelect").value;
+  const sq = id ? state.squads[id] : null;
+  if (!sq) return;
+  const raw = sq.rawInputs || {};
+  document.getElementById("skOld_Z1Correct").value = raw.z1Correct || 0;
+  document.getElementById("skOld_Z1Wrong").value = raw.z1Wrong || 0;
+  document.getElementById("skOld_Z1Steal").value = raw.z1Steal || 0;
+  document.getElementById("skOld_Z2Sec").value = raw.z2Sec || 0;
+  document.getElementById("skOld_Z2Faults").value = raw.z2Faults || 0;
+  document.getElementById("skOld_Z2Done").checked = raw.z2Done !== false;
+  document.getElementById("skOld_Z2First").checked = !!raw.z2First;
+  document.getElementById("skOld_Z3Sec").value = raw.z3Sec || 0;
+  document.getElementById("skOld_Z3Digits").value = raw.z3Digits || 0;
+  document.getElementById("skOld_Z3Wrong").value = raw.z3Wrong || 0;
+  document.getElementById("skOld_Z3Unlocked").checked = !!raw.z3Unlocked;
+  document.getElementById("skOld_Z3First").checked = !!raw.z3First;
+  document.getElementById("skOld_MatchWin").value = String(raw.matchWin || 0);
+  document.getElementById("skOld_SunsetZone").value = raw.sunsetZone || "none";
+  recalcOldPreview();
+}
+
+function recalcOldPreview() {
+  const res = readScoreInputsByPrefix("skOld");
+  document.getElementById("skOld_Breakdown").textContent =
+    `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`;
+  document.getElementById("skOld_Total").textContent = res.total;
+}
+
+async function submitEditedOldScore() {
+  const id = document.getElementById("skOldSelect").value;
+  const sq = id ? state.squads[id] : null;
+  if (!sq) return;
+
+  const calc = readScoreInputsByPrefix("skOld");
+  const patch = {
+    z1: calc.z1,
+    z2: calc.z2,
+    z3: calc.z3,
+    bonus: calc.bonus,
+    total: calc.total,
+    rawInputs: calc.rawInputs,
+    status: "Scored"
+  };
+  Object.assign(sq, patch);
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await update(ref(db, "squads/" + sq.id), patch);
+  }
+  showToast(`💾 Updated score for ${sq.name}: ${calc.total} pts!`);
+  toggleScorekeeperMode(false);
+}
+
+/* ==========================================================================
+   13. ADMIN FIREBASE, DEMO SEED & BACKUP UTILITIES
+   ========================================================================== */
+async function saveAdminFirebaseConfig() {
+  const raw = document.getElementById("adminFirebaseJson").value.trim();
+  try {
+    const normalized = raw
+      .replace(/export\s+const\s+[a-zA-Z0-9_]+\s*=\s*/i, "")
+      .replace(/const\s+[a-zA-Z0-9_]+\s*=\s*/i, "")
+      .replace(/;$/, "")
+      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
+    const parsed = JSON.parse(normalized);
+    if (!parsed.apiKey || !parsed.databaseURL) {
+      throw new Error("Missing apiKey or databaseURL");
+    }
+    localStorage.setItem(FB_OVERRIDE_KEY, JSON.stringify(parsed));
+    await initFirebaseConnection();
+    showToast("✅ Firebase connected live across devices!");
+  } catch (e) {
+    showToast("❌ Invalid config: " + e.message);
+  }
+}
+
+async function clearAdminFirebaseConfig() {
+  localStorage.removeItem(FB_OVERRIDE_KEY);
+  document.getElementById("adminFirebaseJson").value = "";
+  await initFirebaseConnection();
+  showToast("↺ Cleared browser Firebase override.");
+}
+
+async function loadDemoSquads() {
+  const samples = [
+    {
+      name: "Volt Vikings",
+      captain: "Omar Khaled",
+      phone: "01011112222",
+      day: "Day 1 · Wed Dec 16",
+      size: "Trio",
+      teammate2: { name: "Nourhan Tarek", phone: "01011112223" },
+      teammate3: { name: "Youssef Adel", phone: "01011112224" },
+      members: "Nourhan Tarek, Youssef Adel"
+    },
+    {
+      name: "Cache Money",
+      captain: "Salma Hany",
+      phone: "01033334444",
+      day: "Day 1 · Wed Dec 16",
+      size: "Trio",
+      teammate2: { name: "Karim Ashraf", phone: "01033334445" },
+      teammate3: { name: "Mariam Nabil", phone: "01033334446" },
+      members: "Karim Ashraf, Mariam Nabil"
+    },
+    {
+      name: "Binary Blizzard",
+      captain: "Ziad Mahmoud",
+      phone: "01055556666",
+      day: "Day 1 · Wed Dec 16",
+      size: "Trio",
+      teammate2: { name: "Farida Sherif", phone: "01055556667" },
+      teammate3: { name: "Ali Mostafa", phone: "01055556668" },
+      members: "Farida Sherif, Ali Mostafa"
+    }
+  ];
+
+  for (let i = 0; i < samples.length; i++) {
+    const id = getNextSquadId();
+    const sq = {
+      id,
+      ...samples[i],
+      status: "Waiting",
+      lane: "",
+      lastLane: "",
+      callNonce: 0,
+      z1: 0,
+      z2: 0,
+      z3: 0,
+      bonus: 0,
+      total: 0,
+      rawInputs: {},
+      createdAt: Date.now() + i
+    };
+    state.squads[id] = sq;
+    if (db) {
+      await set(ref(db, "squads/" + id), sq);
+    }
+  }
+  saveLocalState();
+  refreshAllViews();
+  showToast("✅ Added 3 sample Trio squads to the queue!");
+}
+
+function exportEventBackup() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `ieee-guc-winter-showdown-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+}
+
+function playChime(freq = 784, duration = 0.25) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, sharedAudioCtx.currentTime);
+    osc.frequency.setValueAtTime(freq * 1.25, sharedAudioCtx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.22, sharedAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(sharedAudioCtx.destination);
+    osc.start();
+    osc.stop(sharedAudioCtx.currentTime + duration);
+  } catch {}
 }
 
 function escapeHtml(str) {
-  return String(str ?? "")
+  return String(str || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
 
-// ============================================================
-// EVENT WIRING (ALL BUTTONS & FORMS)
-// ============================================================
-function bindEvents() {
-  // Top Primary Navigation
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".view-section").forEach((v) => v.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(btn.dataset.view).classList.add("active");
-    });
-  });
-
-  // Public Subtabs
-  document.querySelectorAll(".subtab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".subtab-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".subtab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(btn.dataset.subtab).classList.add("active");
-    });
-  });
-
-  // Staff Subtabs
-  document.querySelectorAll(".staff-tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".staff-tab-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".staff-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(btn.dataset.stafftab).classList.add("active");
-    });
-  });
-
-  // Dynamic Registration Form (1, 2, or 3 players max — NO Player 4)
-  const regSize = document.getElementById("regSize");
-  const updateRegFields = () => {
-    const size = Number(regSize.value);
-    document.getElementById("player2Box").classList.toggle("hidden", size < 2);
-    document.getElementById("player3Box").classList.toggle("hidden", size < 3);
-    document.getElementById("p2Name").required = size >= 2;
-    document.getElementById("p2GucId").required = size >= 2;
-    document.getElementById("p3Name").required = size >= 3;
-    document.getElementById("p3GucId").required = size >= 3;
-  };
-  regSize.addEventListener("change", updateRegFields);
-  updateRegFields();
-
-  // Registration Form Submit
-  document.getElementById("registrationForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const size = Number(document.getElementById("regSize").value);
-    const channel = document.getElementById("regChannel").value;
-    const squadName = document.getElementById("regSquadName").value.trim();
-    const contact = document.getElementById("regContact").value.trim();
-    const powerUp = document.getElementById("regPowerUp").value;
-
-    const players = [
-      {
-        name: document.getElementById("p1Name").value.trim(),
-        gucId: document.getElementById("p1GucId").value.trim(),
-        major: document.getElementById("p1Major").value.trim()
-      }
-    ];
-    if (size >= 2) {
-      players.push({
-        name: document.getElementById("p2Name").value.trim(),
-        gucId: document.getElementById("p2GucId").value.trim(),
-        major: document.getElementById("p2Major").value.trim()
-      });
-    }
-    if (size >= 3) {
-      players.push({
-        name: document.getElementById("p3Name").value.trim(),
-        gucId: document.getElementById("p3GucId").value.trim(),
-        major: document.getElementById("p3Major").value.trim()
-      });
-    }
-
-    const fb = document.getElementById("regFeedback");
-    fb.classList.remove("hidden");
-
-    if (size === 3) {
-      const sq = buildAutoTrioSquad(squadName || `${players[0].name.split(" ")[0]}'s Squad`, players, contact, channel, powerUp);
-      state.squads[sq.id] = sq;
-      await commitPath(`squads/${sq.id}`, sq);
-      fb.textContent =
-        channel === "Walk-In"
-          ? `✅ Registered & Checked In! Squad ${sq.name} (${sq.id}) is now in the Live Arena Queue.`
-          : `🎟️ Pre-Registered! Squad ${sq.name} (${sq.id}) is saved. Visit the Social Hub Check-In Desk on Wed Dec 16 to enter the queue.`;
-    } else {
-      const poolId = `POOL-${Date.now()}`;
-      state.pool[poolId] = {
-        poolId,
-        preferredName: squadName,
-        players,
-        contact,
-        channel,
-        powerUp,
-        createdAt: Date.now()
-      };
-      const formed = tryAutoPairPool();
-      await update(ref(db, "winterShowdown"), { squads: state.squads, pool: state.pool }).catch(() => saveLocalState());
-      renderAll();
-
-      if (formed.length > 0) {
-        fb.textContent = `🎉 Auto-Matched into a 3-Player Trio! Squad ${formed[0].name} (${formed[0].id}) has been formed with ${formed[0].players.map((p) => p.name).join(", ")}.`;
-      } else {
-        fb.textContent = `🧩 Added to Auto-Matchmaking Pool! As soon as ${3 - size} more player(s) register, your 3-player Trio squad will form automatically.`;
-      }
-    }
-
-    e.target.reset();
-    updateRegFields();
-  });
-
-  // Public Search
-  const runPublicSearch = () => {
-    const q = document.getElementById("publicSearchInput").value.trim().toLowerCase();
-    const out = document.getElementById("publicSearchResults");
-    if (!q) {
-      out.innerHTML = "";
-      return;
-    }
-    const matches = Object.values(state.squads || {}).filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.id.toLowerCase().includes(q) ||
-        s.players.some((p) => p.name.toLowerCase().includes(q) || p.gucId.toLowerCase().includes(q))
-    );
-    out.innerHTML = matches.length
-      ? matches
-          .map(
-            (s) => `
-        <div class="item-row mt-8">
-          <div>
-            <h4>${escapeHtml(s.name)} <span class="badge-info">${s.id}</span></h4>
-            <p>${s.players.map((p) => `${p.role}: ${escapeHtml(p.name)} (${escapeHtml(p.gucId)})`).join(" • ")}</p>
-          </div>
-          <span class="badge-warn">${escapeHtml(s.status)}</span>
-        </div>`
-          )
-          .join("")
-      : `<p class="muted mt-8">No matching trio found yet. If you registered as Solo/Duo, check the Matchmaking Pool tab!</p>`;
-  };
-  document.getElementById("publicSearchBtn").addEventListener("click", runPublicSearch);
-  document.getElementById("publicSearchInput").addEventListener("input", runPublicSearch);
-
-  // Live 1v1 Buzzer Pads (Atomic Transaction Lockout)
-  const triggerBuzz = async (side) => {
-    const squad = side === "A" ? state.squads[state.arena.teamAId] : state.squads[state.arena.teamBId];
-    const teamName = squad ? squad.name : `Team ${side}`;
-
-    if (db) {
-      await runTransaction(ref(db, "winterShowdown/arena/buzzer"), (current) => {
-        if (current && current.winnerSide) return; // Already locked by first buzzer!
-        return {
-          winnerSide: side,
-          winnerName: teamName,
-          buzzedAtMs: nowSyncedMs()
-        };
-      });
-    } else {
-      if (state.arena.buzzer.winnerSide) return;
-      state.arena.buzzer = {
-        winnerSide: side,
-        winnerName: teamName,
-        buzzedAtMs: nowSyncedMs()
-      };
-      saveLocalState();
-      handleBuzzerAlertSideEffects();
-      renderAll();
-    }
-  };
-
-  document.getElementById("buzzBtnA").addEventListener("click", () => triggerBuzz("A"));
-  document.getElementById("buzzBtnB").addEventListener("click", () => triggerBuzz("B"));
-  document.getElementById("buzzerResetBtn").addEventListener("click", async () => {
-    state.arena.buzzer = { winnerSide: "", winnerName: "", buzzedAtMs: 0 };
-    await commitPath("arena/buzzer", state.arena.buzzer);
-  });
-  document.getElementById("buzzerTestSoundBtn").addEventListener("click", () => playBuzzerTone("A"));
-
-  // Staff PIN Unlock / Lock
-  document.getElementById("staffUnlockBtn").addEventListener("click", () => {
-    const entered = document.getElementById("staffPinInput").value.trim();
-    if (entered === String(state.config.staffPin || "2026")) {
-      staffUnlocked = true;
-      document.getElementById("staffPinGate").classList.add("hidden");
-      document.getElementById("staffConsole").classList.remove("hidden");
-      document.getElementById("pinErrorMsg").classList.add("hidden");
-      renderAll();
-    } else {
-      document.getElementById("pinErrorMsg").classList.remove("hidden");
-    }
-  });
-
-  document.getElementById("staffLockBtn").addEventListener("click", () => {
-    staffUnlocked = false;
-    document.getElementById("staffConsole").classList.add("hidden");
-    document.getElementById("staffPinGate").classList.remove("hidden");
-    document.getElementById("staffPinInput").value = "";
-  });
-
-  // Master 120s Timer Controls
-  document.getElementById("timerStartBtn").addEventListener("click", async () => {
-    const rem = getRemainingSeconds() > 0 ? getRemainingSeconds() : state.config.roundDurationSec;
-    state.arena.timer = {
-      status: "running",
-      durationSec: state.config.roundDurationSec,
-      startedAtMs: nowSyncedMs(),
-      remainingSec: rem
-    };
-    await commitPath("arena/timer", state.arena.timer);
-  });
-
-  document.getElementById("timerPauseBtn").addEventListener("click", async () => {
-    if (state.arena.timer.status !== "running") return;
-    const rem = getRemainingSeconds();
-    state.arena.timer = {
-      ...state.arena.timer,
-      status: "paused",
-      remainingSec: rem
-    };
-    await commitPath("arena/timer", state.arena.timer);
-  });
-
-  document.getElementById("timerResetBtn").addEventListener("click", async () => {
-    state.arena.timer = {
-      status: "idle",
-      durationSec: state.config.roundDurationSec,
-      startedAtMs: 0,
-      remainingSec: state.config.roundDurationSec
-    };
-    await commitPath("arena/timer", state.arena.timer);
-  });
-
-  // Sunset Zone & Match Stage
-  document.getElementById("sunsetZoneSelect").addEventListener("change", async (e) => {
-    state.arena.sunsetZone = e.target.value;
-    await patchPath("arena", { sunsetZone: e.target.value });
-  });
-  document.getElementById("matchStageSelect").addEventListener("change", async (e) => {
-    state.arena.stage = e.target.value;
-    await patchPath("arena", { stage: e.target.value });
-  });
-
-  // Auto-Load Next 2 Squads from Queue
-  document.getElementById("autoLoadNextBtn").addEventListener("click", () => {
-    const queued = Object.values(state.squads || {})
-      .filter((s) => s.status === "Queued")
-      .sort((a, b) => (a.queueOrder || 0) - (b.queueOrder || 0));
-    if (queued[0]) document.getElementById("selectTeamA").value = queued[0].id;
-    if (queued[1]) document.getElementById("selectTeamB").value = queued[1].id;
-  });
-
-  document.getElementById("setArenaMatchBtn").addEventListener("click", async () => {
-    const idA = document.getElementById("selectTeamA").value;
-    const idB = document.getElementById("selectTeamB").value;
-    state.arena.teamAId = idA;
-    state.arena.teamBId = idB;
-    state.arena.liveZ1 = {
-      A: { correct: 0, wrong: 0, steal: 0 },
-      B: { correct: 0, wrong: 0, steal: 0 }
-    };
-    state.arena.buzzer = { winnerSide: "", winnerName: "", buzzedAtMs: 0 };
-    state.arena.timer = {
-      status: "idle",
-      durationSec: state.config.roundDurationSec,
-      startedAtMs: 0,
-      remainingSec: state.config.roundDurationSec
-    };
-    await commitPath("arena", state.arena);
-  });
-
-  // Quick Zone 1 Referee Buttons
-  document.querySelectorAll("[data-z1]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const [side, kind] = btn.dataset.z1.split(":");
-      state.arena.liveZ1[side][kind] = (state.arena.liveZ1[side][kind] || 0) + 1;
-      await commitPath(`arena/liveZ1/${side}`, state.arena.liveZ1[side]);
-    });
-  });
-
-  // Delegated Check-In, Delete Squad, Delete Pool Item
-  document.body.addEventListener("click", async (e) => {
-    const checkinId = e.target.dataset?.checkin;
-    if (checkinId && state.squads[checkinId]) {
-      state.squads[checkinId].status = "Queued";
-      state.squads[checkinId].queueOrder = Date.now();
-      await patchPath(`squads/${checkinId}`, { status: "Queued", queueOrder: Date.now() });
-      return;
-    }
-
-    const delSquadId = e.target.dataset?.delSquad;
-    if (delSquadId && state.squads[delSquadId]) {
-      delete state.squads[delSquadId];
-      await commitPath("squads", state.squads);
-      return;
-    }
-
-    const delPoolId = e.target.dataset?.delPool;
-    if (delPoolId && state.pool[delPoolId]) {
-      delete state.pool[delPoolId];
-      await commitPath("pool", state.pool);
-    }
-  });
-
-  document.getElementById("checkinFilterInput").addEventListener("input", renderAll);
-  document.getElementById("forcePairBtn").addEventListener("click", async () => {
-    tryAutoPairPool();
-    await commitPath("", state);
-  });
-
-  // Live Score Preview Listeners
-  [
-    "a_z1_correct", "a_z1_wrong", "a_z1_steal", "a_z2_done", "a_z2_rem", "a_z2_faults", "a_z2_first",
-    "a_z3_digits", "a_z3_rem", "a_z3_wrong", "a_z3_first",
-    "b_z1_correct", "b_z1_wrong", "b_z1_steal", "b_z2_done", "b_z2_rem", "b_z2_faults", "b_z2_first",
-    "b_z3_digits", "b_z3_rem", "b_z3_wrong", "b_z3_first"
-  ].forEach((id) => {
-    document.getElementById(id).addEventListener("input", recalculateScorePreview);
-    document.getElementById(id).addEventListener("change", recalculateScorePreview);
-  });
-
-  // Commit Official Match Score
-  document.getElementById("commitMatchScoreBtn").addEventListener("click", async () => {
-    const idA = state.arena.teamAId;
-    const idB = state.arena.teamBId;
-    const fb = document.getElementById("scoreFeedback");
-    if (!idA && !idB) {
-      fb.classList.remove("hidden");
-      fb.textContent = "⚠️ Select at least one squad in Lane A or Lane B before committing scores.";
-      return;
-    }
-
-    const { resA, resB, winA, winB } = recalculateScorePreview();
-    const totalA = resA.subtotal + winA;
-    const totalB = resB.subtotal + winB;
-
-    if (idA && state.squads[idA]) {
-      const sqA = state.squads[idA];
-      sqA.status = "Completed";
-      if (sqA.bestScore === null || totalA > sqA.bestScore) {
-        sqA.bestScore = totalA;
-        sqA.bestTiebreakSec = resA.tiebreakSec;
-        sqA.bestBreakdown = { z1: resA.z1Final, z2: resA.z2Final, z3: resA.z3Final, winBonus: winA };
-      }
-    }
-
-    if (idB && state.squads[idB]) {
-      const sqB = state.squads[idB];
-      sqB.status = "Completed";
-      if (sqB.bestScore === null || totalB > sqB.bestScore) {
-        sqB.bestScore = totalB;
-        sqB.bestTiebreakSec = resB.tiebreakSec;
-        sqB.bestBreakdown = { z1: resB.z1Final, z2: resB.z2Final, z3: resB.z3Final, winBonus: winB };
-      }
-    }
-
-    const mId = `M-${state.arena.matchNum}`;
-    state.matches[mId] = {
-      matchNum: state.arena.matchNum,
-      stage: state.arena.stage,
-      sunsetZone: state.arena.sunsetZone,
-      teamAId: idA,
-      totalA,
-      teamBId: idB,
-      totalB,
-      recordedAt: Date.now()
-    };
-    state.arena.matchNum += 1;
-
-    await commitPath("", state);
-    fb.classList.remove("hidden");
-    fb.textContent = `✅ Match #${state.arena.matchNum - 1} logged! Leaderboard & Top 4 standings updated across all devices.`;
-  });
-
-  document.getElementById("clearScoreInputsBtn").addEventListener("click", () => {
-    ["a_z1_correct", "a_z1_wrong", "a_z1_steal", "a_z2_rem", "a_z2_faults", "a_z3_digits", "a_z3_rem", "a_z3_wrong",
-     "b_z1_correct", "b_z1_wrong", "b_z1_steal", "b_z2_rem", "b_z2_faults", "b_z3_digits", "b_z3_rem", "b_z3_wrong"].forEach((id) => {
-      document.getElementById(id).value = 0;
-    });
-    ["a_z2_done", "b_z2_done"].forEach((id) => (document.getElementById(id).value = "0"));
-    ["a_z2_first", "a_z3_first", "b_z2_first", "b_z3_first"].forEach((id) => (document.getElementById(id).checked = false));
-    recalculateScorePreview();
-  });
-
-  // Top 4 Finals Controls
-  document.getElementById("seedTop4Btn").addEventListener("click", async () => {
-    const top4 = getRankedSquads().slice(0, 4);
-    state.finale.SF1_A.name = top4[0] ? `${top4[0].name} (${top4[0].id})` : "TBD (#1)";
-    state.finale.SF1_B.name = top4[3] ? `${top4[3].name} (${top4[3].id})` : "TBD (#4)";
-    state.finale.SF2_A.name = top4[1] ? `${top4[1].name} (${top4[1].id})` : "TBD (#2)";
-    state.finale.SF2_B.name = top4[2] ? `${top4[2].name} (${top4[2].id})` : "TBD (#3)";
-    await commitPath("finale", state.finale);
-  });
-
-  document.getElementById("saveBracketBtn").addEventListener("click", async () => {
-    for (const slot of ["SF1_A", "SF1_B", "SF2_A", "SF2_B", "FINAL_A", "FINAL_B"]) {
-      state.finale[slot].name = document.getElementById(`f_${slot}_name`).value.trim();
-      state.finale[slot].score = Number(document.getElementById(`f_${slot}_score`).value || 0);
-    }
-    await commitPath("finale", state.finale);
-  });
-
-  // Ticker & Sample Data
-  document.getElementById("saveTickerBtn").addEventListener("click", async () => {
-    state.config.tickerMessage = document.getElementById("configTickerInput").value.trim();
-    await commitPath("config/tickerMessage", state.config.tickerMessage);
-  });
-
-  document.getElementById("loadDemoDataBtn").addEventListener("click", async () => {
-    const s1 = buildAutoTrioSquad(
-      "Volt Vikings",
-      [
-        { name: "Omar Khaled", gucId: "64-1012", major: "Mechatronics" },
-        { name: "Nourhan Tarek", gucId: "67-2204", major: "Computer Science" },
-        { name: "Youssef Adel", gucId: "70-3319", major: "Networks" }
-      ],
-      "01011112222",
-      "Pre-Registered",
-      "Booth Head-Start Token (+10s Z3)"
-    );
-    s1.status = "Queued";
-
-    const s2 = buildAutoTrioSquad(
-      "Cache Money",
-      [
-        { name: "Salma Hany", gucId: "64-4410", major: "BI" },
-        { name: "Karim Ashraf", gucId: "67-5521", major: "Embedded" },
-        { name: "Mariam Nabil", gucId: "70-6632", major: "Electronics" }
-      ],
-      "01033334444",
-      "Walk-In",
-      "Sponsor Freeze Card (+15s Z3)"
-    );
-    s2.status = "Queued";
-
-    const s3 = buildAutoTrioSquad(
-      "Binary Blizzard",
-      [
-        { name: "Ziad Mahmoud", gucId: "64-7712", major: "DMET" },
-        { name: "Farida Sherif", gucId: "67-8813", major: "Applied Arts" },
-        { name: "Ali Mostafa", gucId: "70-9914", major: "Mechatronics" }
-      ],
-      "01055556666",
-      "Pre-Registered",
-      "None"
-    );
-
-    state.squads[s1.id] = s1;
-    state.squads[s2.id] = s2;
-    state.squads[s3.id] = s3;
-    state.arena.teamAId = s1.id;
-    state.arena.teamBId = s2.id;
-    await commitPath("", state);
-  });
-
-  document.getElementById("exportJsonBtn").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `winter-showdown-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  document.getElementById("resetAllDataBtn").addEventListener("click", async () => {
-    state = createInitialState();
-    await commitPath("", state);
-  });
-
-  // Firebase Modal Handlers
-  const openModal = () => {
-    const current = getActiveFirebaseConfig();
-    if (isValidFirebaseConfig(current)) {
-      document.getElementById("firebaseConfigTextarea").value = JSON.stringify(current, null, 2);
-    }
-    document.getElementById("firebaseModal").classList.remove("hidden");
-  };
-  document.getElementById("connectionPill").addEventListener("click", openModal);
-  document.getElementById("openFirebaseModalBtn").addEventListener("click", openModal);
-  document.getElementById("closeFirebaseModalBtn").addEventListener("click", () => {
-    document.getElementById("firebaseModal").classList.add("hidden");
-  });
-
-  document.getElementById("saveFirebaseConfigBtn").addEventListener("click", async () => {
-    const raw = document.getElementById("firebaseConfigTextarea").value.trim();
-    try {
-      // Allow pasting either strict JSON or JS object literal from Firebase Console
-      const normalized = raw
-        .replace(/const\s+firebaseConfig\s*=\s*/i, "")
-        .replace(/;$/, "")
-        .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-      const parsed = JSON.parse(normalized);
-      if (!parsed.databaseURL) {
-        alert("Please include 'databaseURL' from your Firebase Realtime Database.");
-        return;
-      }
-      localStorage.setItem(FB_OVERRIDE_KEY, JSON.stringify(parsed));
-      document.getElementById("firebaseModal").classList.add("hidden");
-      await initBackend();
-    } catch (err) {
-      alert("Could not parse Firebase config. Make sure you paste the { apiKey, databaseURL, projectId, ... } block.");
-    }
-  });
-
-  document.getElementById("clearFirebaseConfigBtn").addEventListener("click", async () => {
-    localStorage.removeItem(FB_OVERRIDE_KEY);
-    document.getElementById("firebaseModal").classList.add("hidden");
-    await initBackend();
-  });
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
-bindEvents();
-initBackend();
+// Expose handlers globally for inline HTML onclick/oninput attributes
+Object.assign(window, {
+  goHome,
+  showScreen,
+  openMyTicket,
+  toggleTheme,
+  updateRegRosterFields,
+  handleSquadRegister,
+  handleSquadLogin,
+  logoutSquadTicket,
+  toggleTicketRosterEditor,
+  syncTicketRosterEditorVisibility,
+  saveTicketRosterUpdate,
+  enableAndTestBuzz,
+  acknowledgeCallUp,
+  renderBuzzerPadUI,
+  triggerZone1BuzzFromPad,
+  triggerZone1BuzzFromTicket,
+  openStaffLogin,
+  selectStaffRole,
+  switchStaffStation,
+  unlockSelectedStation,
+  exitStaffStation,
+  renderQueueMarshalList,
+  toggleOnDeckState,
+  assignSquadToLane,
+  swapOrMoveActiveLane,
+  returnLaneSquadToQueue,
+  finishLaneSquad,
+  rebuzzLaneSquad,
+  deleteSquadFromQueue,
+  runManualAutoPair,
+  setRefPreset,
+  startRefTimer,
+  pauseRefTimer,
+  resetRefTimer,
+  openStageClock,
+  closeStageClock,
+  finishActiveMatch,
+  manualTriggerBuzz,
+  resetZone1Buzzer,
+  toggleZ1QuestionReveal,
+  stepZ1Question,
+  renderZone1LiveStation,
+  applyZone1Tap,
+  toggleScorekeeperMode,
+  loadDualSquadIntoCol,
+  handleMutualExclusiveCheck,
+  handleMutualExclusiveWin,
+  recalcDualPreview,
+  submitDualCalculatedScores,
+  loadOldSquadIntoEditor,
+  recalcOldPreview,
+  submitEditedOldScore,
+  saveEditableEventInfo,
+  saveZone1QuestionBank,
+  resetDefaultZone1Questions,
+  saveAdminFirebaseConfig,
+  clearAdminFirebaseConfig,
+  loadDemoSquads,
+  exportEventBackup
+});
+
+window.addEventListener("DOMContentLoaded", initApp);
