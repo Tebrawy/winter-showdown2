@@ -9,7 +9,7 @@
 //    the JSON directly inside the website's "Configure Firebase" modal).
 // ============================================================
 
-export const DEFAULT_FIREBASE_CONFIG = {
+window.DEFAULT_FIREBASE_CONFIG = {
   apiKey: "AIzaSyAM_flcB4aVPFnwUdJxAhPnGQ-XaQmzZrE",
   authDomain: "winter-showdown.firebaseapp.com",
   databaseURL: "https://winter-showdown-default-rtdb.europe-west1.firebasedatabase.app",
@@ -18,3 +18,5 @@ export const DEFAULT_FIREBASE_CONFIG = {
   messagingSenderId: "844508421256",
   appId: "1:844508421256:web:5f613ba337afdf1bbc533d",
 };
+
+window.STAFF_PINS = ["2026", "1617", "IEEE26"];
