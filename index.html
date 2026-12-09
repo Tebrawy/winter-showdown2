@@ -1116,6 +1116,39 @@
       border-color: var(--ieee-blue);
     }
 
+
+    /* ===== ADMIN PANEL (Event Lead) ===== */
+    .admin-tabs { display:flex; gap:6px; overflow-x:auto; padding:4px 2px 10px; margin-bottom:6px; -webkit-overflow-scrolling:touch; }
+    .admin-tab, .admin-chip {
+      flex:0 0 auto; padding:8px 14px; border-radius:999px;
+      border:1.5px solid rgba(148,163,184,0.45);
+      background:var(--bg-subtle, #f1f5f9); color:var(--text-secondary, #475569);
+      font-weight:700; font-size:0.84rem; cursor:pointer; white-space:nowrap; font-family:inherit;
+    }
+    .admin-chip { padding:5px 12px; font-size:0.78rem; }
+    .admin-tab.active, .admin-chip.active { background:var(--ieee-blue, #00629b); color:#fff; border-color:var(--ieee-blue, #00629b); }
+    .admin-pane { display:none; }
+    .admin-pane.active { display:block; }
+    .admin-stat-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; }
+    .admin-stat { background:var(--bg-subtle, #f1f5f9); border-radius:14px; padding:12px 14px; }
+    .admin-stat .n { font-family:'Space Grotesk', sans-serif; font-size:1.7rem; font-weight:800; color:var(--ieee-blue-dark, #004c75); line-height:1.1; }
+    .admin-stat .l { font-size:0.7rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted, #64748b); margin-top:2px; }
+    .admin-badge { font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; margin-left:5px; background:var(--bg-subtle, #f1f5f9); color:var(--text-secondary, #475569); }
+    .admin-badge.playing { background:#dcfce7; color:#166534; }
+    .admin-badge.ondeck { background:var(--xmas-gold, #fbbf24); color:#0f172a; }
+    .admin-badge.waiting { background:var(--ieee-blue-light, #e0f2fe); color:var(--ieee-blue, #00629b); }
+    .admin-actions { display:flex; gap:6px; flex-wrap:wrap; }
+    .admin-lane-card { border:1.5px solid rgba(148,163,184,0.45); border-radius:14px; padding:14px; background:var(--bg-subtle, #f1f5f9); }
+    .admin-danger { border:1.5px solid #ef4444 !important; }
+
+    /* ===== ADMIN HUB ===== */
+    .admin-hub-fab {
+      display:none; position:fixed; right:16px; bottom:16px; z-index:900;
+      padding:12px 18px; border-radius:999px; border:none; cursor:pointer;
+      background:var(--ieee-blue-dark, #004c75); color:#fff; font-weight:800; font-size:0.9rem;
+      font-family:inherit; box-shadow:0 8px 24px rgba(0,0,0,0.3);
+    }
+    .admin-hub-fab.show { display:block; }
   </style>
 </head>
 <body>
@@ -1602,7 +1635,12 @@
           <div class="role-card" data-role="admin" onclick="selectStaffRole('admin', this)">
             <div class="r-icon">⚙️</div>
             <div class="r-name">Event Lead</div>
-            <div class="r-desc">Edit welcome page info, Zone 1 trivia bank, and rewards.</div>
+            <div class="r-desc">Full admin panel: queue control, arena, squads, event content, and backups.</div>
+          </div>
+          <div class="role-card" data-role="superadmin" onclick="selectStaffRole('superadmin', this)">
+            <div class="r-icon">🛡️</div>
+            <div class="r-name">Admin</div>
+            <div class="r-desc">Full access to every station: queue, referee, scorers, and event settings.</div>
           </div>
         </div>
 
@@ -2245,7 +2283,7 @@
       <div class="station-banner">
         <div>
           <div style="font-size:0.74rem;opacity:0.8;text-transform:uppercase;letter-spacing:0.06em;">Event Lead</div>
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">⚙️ Event Settings &amp; Trivia Bank</div>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">⚙️ Admin Panel</div>
         </div>
         <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
       </div>
@@ -2265,6 +2303,140 @@
         </div>
       </div>
 
+      <!-- ADMIN PANEL TABS -->
+      <div class="admin-tabs" id="adminTabs">
+        <button class="admin-tab active" data-tab="overview" onclick="setAdminTab('overview')">📊 Overview</button>
+        <button class="admin-tab" data-tab="queue" onclick="setAdminTab('queue')">🧩 Queue Control</button>
+        <button class="admin-tab" data-tab="arena" onclick="setAdminTab('arena')">🏟️ Arena</button>
+        <button class="admin-tab" data-tab="squads" onclick="setAdminTab('squads')">👥 Squads</button>
+        <button class="admin-tab" data-tab="content" onclick="setAdminTab('content')">📝 Event Content</button>
+        <button class="admin-tab" data-tab="data" onclick="setAdminTab('data')">🛠 Data &amp; Backend</button>
+      </div>
+
+      <!-- TAB: OVERVIEW -->
+      <div class="admin-pane active" id="adminPane-overview">
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:12px;">📊 Event Overview</h2>
+          <div class="admin-stat-grid" id="adminStats"></div>
+          <div id="adminSyncLine" style="margin-top:12px;font-size:0.84rem;font-weight:700;color:var(--text-secondary);"></div>
+        </div>
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:12px;">⚡ Quick Actions</h2>
+          <div class="admin-actions">
+            <button class="btn btn-primary btn-sm" onclick="adminCallNext()">📣 Call Next Squad</button>
+            <button class="btn btn-green btn-sm" onclick="finishActiveMatch()">✅ Finish Active Match</button>
+            <button class="btn btn-outline btn-sm" onclick="openStageClock()">🖥️ Stage Clock</button>
+            <button class="btn btn-outline btn-sm" onclick="setAdminTab('queue')">Open Queue →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: QUEUE CONTROL -->
+      <div class="admin-pane" id="adminPane-queue">
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:6px;">🧩 Full Queue Control</h2>
+          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:10px;">
+            Reorder the line, call squads to a lane, re-queue finished squads, edit or delete anyone.
+          </p>
+          <div class="admin-actions" style="margin-bottom:10px;">
+            <button class="btn btn-primary btn-sm" onclick="adminCallNext()">📣 Call Next Squad</button>
+            <button class="btn btn-green btn-sm" onclick="finishActiveMatch()">✅ Finish Active Match</button>
+          </div>
+          <div class="admin-actions" id="adminQueueFilters" style="margin-bottom:10px;"></div>
+          <input type="text" id="adminQueueSearch" class="form-control" placeholder="Search by squad, captain, phone or ID…" oninput="renderAdminQueue()" />
+          <div id="adminQueueList" style="margin-top:12px;"></div>
+        </div>
+      </div>
+
+      <!-- TAB: ARENA -->
+      <div class="admin-pane" id="adminPane-arena">
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:12px;">⏱️ Arena Timer</h2>
+          <div class="admin-actions" style="margin-bottom:10px;">
+            <button class="btn btn-green btn-sm" onclick="startRefTimer()">▶ Start</button>
+            <button class="btn btn-outline btn-sm" onclick="pauseRefTimer()">⏸ Pause</button>
+            <button class="btn btn-ghost btn-sm" onclick="resetRefTimer()">↺ Reset</button>
+            <button class="btn btn-outline btn-sm" onclick="openStageClock()">🖥️ Stage Clock</button>
+          </div>
+          <div class="admin-actions">
+            <span style="font-size:0.78rem;font-weight:800;color:var(--text-muted);align-self:center;">Presets:</span>
+            <button class="admin-chip" onclick="setRefPreset(60)">1:00</button>
+            <button class="admin-chip" onclick="setRefPreset(90)">1:30</button>
+            <button class="admin-chip" onclick="setRefPreset(120)">2:00</button>
+            <button class="admin-chip" onclick="setRefPreset(180)">3:00</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:12px;">🏟️ Active Lanes</h2>
+          <div class="form-row-2" id="adminLaneCards"></div>
+          <div class="admin-actions" style="margin-top:12px;">
+            <button class="btn btn-primary btn-sm" onclick="adminCallNext()">📣 Call Next Squad</button>
+            <button class="btn btn-green btn-sm" onclick="finishActiveMatch()">✅ Finish Active Match</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:12px;">⚡ Zone 1 Controls</h2>
+          <div class="admin-actions">
+            <button class="btn btn-outline btn-sm" onclick="resetZone1Buzzer()">🔔 Reset Zone 1 Buzzer</button>
+            <button class="btn btn-outline btn-sm" onclick="stepZ1Question(-1, true)">◀ Prev Question</button>
+            <button class="btn btn-outline btn-sm" onclick="stepZ1Question(1, true)">Next Question ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: SQUADS -->
+      <div class="admin-pane" id="adminPane-squads">
+        <div class="card" id="adminEditCard" style="display:none;">
+          <h2 class="section-title" style="margin-bottom:12px;" id="adminEditTitle">✏️ Edit Squad</h2>
+          <div class="form-row-2">
+            <div class="form-group"><label class="form-label">Squad Name</label><input type="text" id="adminEdName" class="form-control" /></div>
+            <div class="form-group"><label class="form-label">Team Size</label>
+              <select id="adminEdSize" class="form-control">
+                <option value="Solo">Solo</option><option value="Duo">Duo</option><option value="Trio">Trio</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group"><label class="form-label">Captain</label><input type="text" id="adminEdCaptain" class="form-control" /></div>
+            <div class="form-group"><label class="form-label">Captain GUC ID</label><input type="text" id="adminEdCaptainId" class="form-control" /></div>
+          </div>
+          <div class="form-group"><label class="form-label">Captain Phone</label><input type="text" id="adminEdPhone" class="form-control" /></div>
+          <div class="form-row-2">
+            <div class="form-group"><label class="form-label">Player 2 Name</label><input type="text" id="adminEdP2Name" class="form-control" /></div>
+            <div class="form-group"><label class="form-label">Player 2 Phone</label><input type="text" id="adminEdP2Phone" class="form-control" /></div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group"><label class="form-label">Player 3 Name</label><input type="text" id="adminEdP3Name" class="form-control" /></div>
+            <div class="form-group"><label class="form-label">Player 3 Phone</label><input type="text" id="adminEdP3Phone" class="form-control" /></div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group"><label class="form-label">Status</label>
+              <select id="adminEdStatus" class="form-control">
+                <option value="Waiting">Waiting</option><option value="OnDeck">On Deck</option>
+                <option value="Playing">Playing</option><option value="Finished">Finished</option><option value="Scored">Scored</option>
+              </select>
+            </div>
+            <div class="form-group"><label class="form-label">Lane (only if Playing)</label>
+              <select id="adminEdLane" class="form-control">
+                <option value="">—</option><option value="Lane A">Lane A</option><option value="Lane B">Lane B</option>
+              </select>
+            </div>
+          </div>
+          <div class="admin-actions">
+            <button class="btn btn-primary btn-sm" onclick="adminSaveEdit()">💾 Save Squad</button>
+            <button class="btn btn-ghost btn-sm" onclick="adminCancelEdit()">Cancel</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:10px;">👥 All Squads</h2>
+          <input type="text" id="adminSquadSearch" class="form-control" placeholder="Search by squad, captain, phone or ID…" oninput="renderAdminSquads()" />
+          <div id="adminSquadList" style="margin-top:12px;"></div>
+        </div>
+      </div>
+
+      <!-- TAB: EVENT CONTENT (existing welcome page + trivia editors) -->
+      <div class="admin-pane" id="adminPane-content">
       <div class="card">
         <h2 class="section-title" style="margin-bottom:14px;">📝 Welcome Page &amp; Event Info</h2>
         <div class="form-row-2">
@@ -2339,6 +2511,42 @@
         </div>
       </div>
 
+      </div>
+
+      <!-- TAB: DATA & BACKEND -->
+      <div class="admin-pane" id="adminPane-data">
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:10px;">💾 Backup &amp; Restore</h2>
+          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:10px;">
+            Export a full JSON backup before the event and anytime things look risky. Import replaces ALL current data.
+          </p>
+          <div class="admin-actions">
+            <button class="btn btn-primary btn-sm" onclick="exportEventBackup()">⬇ Export JSON Backup</button>
+            <button class="btn btn-outline btn-sm" onclick="document.getElementById('adminImportFile').click()">⬆ Import Backup</button>
+            <input type="file" id="adminImportFile" accept="application/json,.json" style="display:none;" onchange="adminImportBackup(this)" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:10px;">🧪 Testing</h2>
+          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:10px;">
+            Adds 3 clearly-labelled test squads to the queue so you can rehearse. Remove them from the Squads tab afterwards.
+          </p>
+          <button class="btn btn-outline btn-sm" onclick="adminAddTestSquads()">➕ Add 3 Test Squads</button>
+        </div>
+
+        <div class="card admin-danger">
+          <h2 class="section-title" style="margin-bottom:10px;">⚠️ Danger Zone</h2>
+          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:10px;">
+            These change data for everyone. Export a backup first.
+          </p>
+          <div class="admin-actions">
+            <button class="btn btn-outline btn-sm" onclick="adminResetScores()">↺ Reset All Scores</button>
+            <button class="btn btn-outline btn-sm" onclick="adminClearFinished()">🧹 Delete Finished/Scored Squads</button>
+            <button class="btn btn-red btn-sm" onclick="adminWipeAll()">🗑️ Wipe ALL Squads</button>
+          </div>
+        </div>
+
       <!-- Optional Firebase Config -->
       <div class="card">
         <h2 class="section-title" style="margin-bottom:10px;">🔧 Backend Connection (Optional)</h2>
@@ -2349,6 +2557,49 @@
         <div style="display:flex;gap:10px;margin-top:10px;">
           <button class="btn btn-outline btn-sm" onclick="saveAdminFirebaseConfig()">Connect Firebase</button>
           <button class="btn btn-ghost btn-sm" onclick="exportEventBackup()">Export JSON Backup</button>
+        </div>
+      </div>
+      </div><!-- /adminPane-data -->
+    </section>
+
+    <!-- ====================================================================
+         ADMIN HUB: ACCESS TO EVERY STATION
+         ==================================================================== -->
+    <section id="station-hub" class="screen">
+      <div class="station-banner">
+        <div>
+          <div style="font-size:0.74rem;opacity:0.8;text-transform:uppercase;letter-spacing:0.06em;">Admin</div>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">🛡️ Admin Hub</div>
+        </div>
+        <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit</button>
+      </div>
+      <div class="card">
+        <h2 class="section-title" style="margin-bottom:6px;">Open any station</h2>
+        <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:14px;">
+          You're unlocked as Admin, so no PIN is needed. A floating "Admin Hub" button brings you back from any station.
+        </p>
+        <div id="hubStats" style="font-size:0.84rem;font-weight:700;color:var(--text-secondary);margin-bottom:14px;"></div>
+        <div class="role-grid">
+          <div class="role-card" onclick="adminOpenStation('queue')">
+            <div class="r-icon">📋</div><div class="r-name">Queue Marshal</div>
+            <div class="r-desc">Waiting squads, active lanes, and buzzing phones.</div>
+          </div>
+          <div class="role-card" onclick="adminOpenStation('referee')">
+            <div class="r-icon">⏱️</div><div class="r-name">Referee / MC</div>
+            <div class="r-desc">120s timer, Zone 1 live Q&amp;A + buzzer, finish runs.</div>
+          </div>
+          <div class="role-card" onclick="adminOpenStation('zone1')">
+            <div class="r-icon">⚡</div><div class="r-name">Zone 1 Live Scorer</div>
+            <div class="r-desc">Live Q&amp;A + buzzer winner and 1-tap Zone 1 scoring.</div>
+          </div>
+          <div class="role-card" onclick="adminOpenStation('scorekeeper')">
+            <div class="r-icon">🧮</div><div class="r-name">Match Scorekeeper</div>
+            <div class="r-desc">Score Lane A &amp; B and edit saved scores.</div>
+          </div>
+          <div class="role-card" onclick="adminOpenStation('admin')">
+            <div class="r-icon">⚙️</div><div class="r-name">Event Lead Panel</div>
+            <div class="r-desc">Queue control, arena, squads, event content, backups.</div>
+          </div>
         </div>
       </div>
     </section>
@@ -2374,6 +2625,8 @@
       <button class="btn btn-red btn-lg" onclick="closeStageClock()">✕ Close</button>
     </div>
   </div>
+
+  <button id="adminHubFab" class="admin-hub-fab" onclick="openAdminHub()">🛡️ Admin Hub</button>
 
   <div id="toast" class="toast"></div>
 
@@ -2645,6 +2898,7 @@
       renderZone1RefereePanel();
       renderZone1LiveStation();
       populateScorekeeperDropdowns();
+      renderAdminPanel();
     }
 
     /* ==========================================================================
@@ -2654,6 +2908,7 @@
       document.querySelectorAll(".screen").forEach(el => el.classList.remove("active"));
       const target = document.getElementById(screenId);
       if (target) target.classList.add("active");
+      syncAdminHubFab(screenId);
 
       const container = document.getElementById("mainContainer");
       if (container) {
@@ -3203,8 +3458,41 @@
       cardEl.classList.add("selected");
     }
 
-    function switchStaffStation(role) {
+    let adminSession = false;
+
+    function syncAdminHubFab(screenId) {
+      const fab = document.getElementById("adminHubFab");
+      if (!fab) return;
+      const onStation = typeof screenId === "string" && screenId.indexOf("station-") === 0 && screenId !== "station-hub";
+      fab.classList.toggle("show", adminSession && onStation);
+    }
+
+    function adminOpenStation(role) {
+      switchStaffStation(role, true);
+    }
+
+    function openAdminHub() {
+      adminSession = true;
+      activeStaffRole = "superadmin";
+      renderAdminHubStats();
+      showScreen("station-hub");
+    }
+
+    function renderAdminHubStats() {
+      const el = document.getElementById("hubStats");
+      if (!el) return;
+      const all = Object.values(state.squads || {});
+      const c = st => all.filter(s => s.status === st).length;
+      el.textContent = `${all.length} squads · ${c("Waiting") + c("OnDeck")} in queue · ${c("Playing")} playing · ${c("Finished")} awaiting score · ${c("Scored")} scored`;
+    }
+
+    function switchStaffStation(role, fromHub) {
+      adminSession = role === "superadmin" || fromHub === true;
       activeStaffRole = role;
+      if (role === "superadmin") {
+        openAdminHub();
+        return;
+      }
       if (role === "queue") {
         renderQueueMarshalList();
         updateActiveLanesUI();
@@ -3223,6 +3511,7 @@
       } else if (role === "admin") {
         populateAdminEditor();
         showScreen("station-admin");
+        setAdminTab(adminTab);
       }
     }
 
@@ -3253,6 +3542,7 @@
 
     function exitStaffStation() {
       activeStaffRole = null;
+      adminSession = false;
       goHome();
     }
 
@@ -4345,6 +4635,518 @@
       a.href = URL.createObjectURL(blob);
       a.download = `ieee-guc-winter-showdown-${new Date().toISOString().slice(0,10)}.json`;
       a.click();
+    }
+
+    /* ==========================================================================
+       13. ADMIN PANEL (EVENT LEAD): OVERVIEW, QUEUE CONTROL, ARENA, SQUADS, DATA
+       ========================================================================== */
+    let adminTab = "overview";
+    let adminQueueFilter = "all";
+    let adminEditingId = "";
+
+    const ADMIN_STATUS_ORDER = { Playing: 0, OnDeck: 1, Waiting: 2, Finished: 3, Scored: 4 };
+
+    function setAdminTab(tab) {
+      adminTab = tab;
+      document.querySelectorAll(".admin-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      document.querySelectorAll(".admin-pane").forEach(p => p.classList.toggle("active", p.id === "adminPane-" + tab));
+      renderAdminPanel();
+    }
+
+    function adminPlayerCount(s) {
+      return s.size === "Solo" ? 1 : (s.size === "Duo" ? 2 : 3);
+    }
+
+    function getAdminWaitingSorted() {
+      return Object.values(state.squads || {})
+        .filter(s => s.status === "Waiting" || s.status === "OnDeck")
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    }
+
+    function adminMatches(s, query) {
+      if (!query) return true;
+      const hay = [s.id, s.name, s.captain, s.captainId, s.phone, s.members].join(" ").toLowerCase();
+      return hay.includes(query);
+    }
+
+    function adminBadge(s) {
+      const map = {
+        Playing: ["playing", "🟢 Playing " + (s.lane || "")],
+        OnDeck: ["ondeck", "⏳ On Deck"],
+        Waiting: ["waiting", "Waiting"],
+        Finished: ["", "✅ Finished"],
+        Scored: ["", "🏅 Scored"]
+      };
+      const [cls, label] = map[s.status] || ["", s.status || "—"];
+      return `<span class="admin-badge ${cls}">${escapeHtml(label.trim())}</span>`;
+    }
+
+    async function adminPatchSquad(id, patch) {
+      const sq = state.squads[id];
+      if (!sq) return;
+      Object.assign(sq, patch);
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + id).update(patch);
+      }
+    }
+
+    function renderAdminPanel() {
+      const sec = document.getElementById("station-admin");
+      if (!sec || !sec.classList.contains("active")) return;
+      renderAdminOverview();
+      renderAdminQueue();
+      renderAdminArena();
+      renderAdminSquads();
+    }
+
+    function renderAdminOverview() {
+      const el = document.getElementById("adminStats");
+      if (!el) return;
+      const all = Object.values(state.squads || {});
+      const count = st => all.filter(s => s.status === st).length;
+      const players = all.reduce((n, s) => n + adminPlayerCount(s), 0);
+      const tiles = [
+        ["Squads", all.length],
+        ["Players", players],
+        ["Waiting", count("Waiting")],
+        ["On Deck", count("OnDeck")],
+        ["Playing", count("Playing")],
+        ["Finished", count("Finished")],
+        ["Scored", count("Scored")]
+      ];
+      el.innerHTML = tiles.map(([l, n]) => `<div class="admin-stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+      const sync = document.getElementById("adminSyncLine");
+      if (sync) {
+        sync.textContent = firebaseReady
+          ? "🟢 Live sync is ON — every device shares this data."
+          : "🟠 Local-only mode (this browser only). Connect Firebase in Data & Backend for live multi-device sync.";
+      }
+    }
+
+    function renderAdminQueue() {
+      const list = document.getElementById("adminQueueList");
+      const filtersEl = document.getElementById("adminQueueFilters");
+      if (!list || !filtersEl) return;
+
+      const all = Object.values(state.squads || {});
+      const filters = [
+        ["all", "All", all.length],
+        ["Waiting", "Waiting", all.filter(s => s.status === "Waiting").length],
+        ["OnDeck", "On Deck", all.filter(s => s.status === "OnDeck").length],
+        ["Playing", "Playing", all.filter(s => s.status === "Playing").length],
+        ["done", "Finished/Scored", all.filter(s => s.status === "Finished" || s.status === "Scored").length]
+      ];
+      filtersEl.innerHTML = filters.map(([key, label, n]) =>
+        `<button class="admin-chip ${adminQueueFilter === key ? "active" : ""}" onclick="adminSetQueueFilter('${key}')">${label} (${n})</button>`
+      ).join("");
+
+      const query = (document.getElementById("adminQueueSearch")?.value || "").trim().toLowerCase();
+      const waitingOrder = getAdminWaitingSorted().map(s => s.id);
+
+      const rows = all
+        .filter(s => {
+          if (adminQueueFilter === "all") return true;
+          if (adminQueueFilter === "done") return s.status === "Finished" || s.status === "Scored";
+          return s.status === adminQueueFilter;
+        })
+        .filter(s => adminMatches(s, query))
+        .sort((a, b) => {
+          const d = (ADMIN_STATUS_ORDER[a.status] ?? 9) - (ADMIN_STATUS_ORDER[b.status] ?? 9);
+          return d !== 0 ? d : (a.createdAt || 0) - (b.createdAt || 0);
+        });
+
+      if (!rows.length) {
+        list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads match.</div>`;
+        return;
+      }
+
+      list.innerHTML = rows.map(s => {
+        const pos = waitingOrder.indexOf(s.id);
+        const posLabel = pos >= 0 ? `<span class="admin-badge">#${pos + 1} in line</span>` : "";
+        let actions = "";
+        if (s.status === "Waiting" || s.status === "OnDeck") {
+          actions = `
+            <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','front')" title="Send to front">⏫</button>
+            <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','up')" title="Move up">⬆</button>
+            <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','down')" title="Move down">⬇</button>
+            <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','back')" title="Send to back">⏬</button>
+            <button class="btn btn-outline btn-xs" onclick="toggleOnDeckState('${s.id}')">${s.status === "OnDeck" ? "↩ Waiting" : "⏳ On Deck"}</button>
+            <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}','Lane A')">📳 Lane A</button>
+            <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}','Lane B')">📳 Lane B</button>`;
+        } else if (s.status === "Playing") {
+          const other = s.lane === "Lane A" ? "Lane B" : "Lane A";
+          actions = `
+            <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}','${s.lane}')">✅ Finish</button>
+            <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${s.id}','${other}')">⇄ Move to ${other.slice(-1)}</button>
+            <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${s.id}')">📳 Buzz</button>
+            <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">↩ Back to Queue</button>`;
+        } else {
+          actions = `<button class="btn btn-outline btn-xs" onclick="adminRequeue('${s.id}')">↩ Re-queue (back of line)</button>`;
+        }
+        actions += `
+          <button class="btn btn-ghost btn-xs" onclick="adminOpenEdit('${s.id}')" title="Edit">✏️</button>
+          <button class="btn btn-ghost btn-xs" onclick="adminDeleteSquad('${s.id}')" title="Delete">✕</button>`;
+
+        return `
+          <div class="queue-item ${s.status === "OnDeck" ? "on-deck" : ""}">
+            <div>
+              <div style="font-weight:800;color:var(--ieee-blue-dark);">
+                ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
+                <span class="admin-badge">${escapeHtml(s.size || "Trio")}</span>
+                ${adminBadge(s)} ${posLabel}
+              </div>
+              <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
+                Capt. ${escapeHtml(s.captain || "")} · ${escapeHtml(s.phone || "")}${s.members ? " · Team: " + escapeHtml(s.members) : ""}${s.total ? " · " + s.total + " pts" : ""}
+              </div>
+            </div>
+            <div class="admin-actions">${actions}</div>
+          </div>`;
+      }).join("");
+    }
+
+    function adminSetQueueFilter(key) {
+      adminQueueFilter = key;
+      renderAdminQueue();
+    }
+
+    async function adminMoveInQueue(id, dir) {
+      const list = getAdminWaitingSorted();
+      const i = list.findIndex(s => s.id === id);
+      if (i < 0) return;
+      const me = list[i];
+
+      if (dir === "front") {
+        if (i === 0) return;
+        await adminPatchSquad(id, { createdAt: (list[0].createdAt || 0) - 1 });
+        return;
+      }
+      if (dir === "back") {
+        if (i === list.length - 1) return;
+        await adminPatchSquad(id, { createdAt: (list[list.length - 1].createdAt || 0) + 1 });
+        return;
+      }
+
+      const j = dir === "up" ? i - 1 : i + 1;
+      if (j < 0 || j >= list.length) return;
+      const other = list[j];
+      const a = me.createdAt || 0;
+      const b = other.createdAt || 0;
+      if (a === b) {
+        await adminPatchSquad(id, { createdAt: dir === "up" ? a - 1 : a + 1 });
+      } else {
+        await adminPatchSquad(id, { createdAt: b });
+        await adminPatchSquad(other.id, { createdAt: a });
+      }
+    }
+
+    async function adminCallNext() {
+      const squads = Object.values(state.squads || {});
+      const busy = lane => squads.some(s => s.status === "Playing" && s.lane === lane);
+      const lane = !busy("Lane A") ? "Lane A" : (!busy("Lane B") ? "Lane B" : "");
+      if (!lane) {
+        showToast("Both lanes are busy — finish a lane first.");
+        return;
+      }
+      const waiting = getAdminWaitingSorted();
+      const next = waiting.find(s => s.status === "OnDeck") || waiting[0];
+      if (!next) {
+        showToast("The queue is empty.");
+        return;
+      }
+      await assignSquadToLane(next.id, lane);
+    }
+
+    async function adminRequeue(id) {
+      const sq = state.squads[id];
+      if (!sq) return;
+      await adminPatchSquad(id, { status: "Waiting", lane: "", createdAt: Date.now() });
+      showToast(`↩ ${sq.name} re-queued at the back of the line.`);
+    }
+
+    async function adminDeleteSquad(id) {
+      const sq = state.squads[id];
+      if (!sq) return;
+      if (!confirm(`Delete ${sq.id} (${sq.name}) permanently? This also removes their ticket and scores.`)) return;
+      delete state.squads[id];
+      if (adminEditingId === id) adminCancelEdit();
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        await db.ref("squads/" + id).remove();
+      }
+      showToast(`🗑️ Deleted ${sq.name}.`);
+    }
+
+    function renderAdminArena() {
+      const el = document.getElementById("adminLaneCards");
+      if (!el) return;
+      const squads = Object.values(state.squads || {});
+      el.innerHTML = ["Lane A", "Lane B"].map(lane => {
+        const s = squads.find(x => x.status === "Playing" && x.lane === lane);
+        if (!s) {
+          return `<div class="admin-lane-card"><div style="font-weight:800;">${lane}</div><div style="color:var(--text-muted);margin:6px 0;">Empty</div></div>`;
+        }
+        const other = lane === "Lane A" ? "Lane B" : "Lane A";
+        return `
+          <div class="admin-lane-card">
+            <div style="font-weight:800;">${lane}</div>
+            <div style="font-weight:800;color:var(--ieee-blue-dark);margin:6px 0 2px;">${escapeHtml(s.id)} · ${escapeHtml(s.name)}</div>
+            <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:8px;">Capt. ${escapeHtml(s.captain || "")} · ${escapeHtml(s.phone || "")}</div>
+            <div class="admin-actions">
+              <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}','${lane}')">✅ Finish</button>
+              <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${s.id}','${other}')">⇄ Move</button>
+              <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${s.id}')">📳 Buzz</button>
+              <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">↩ Queue</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function renderAdminSquads() {
+      const list = document.getElementById("adminSquadList");
+      if (!list) return;
+      const query = (document.getElementById("adminSquadSearch")?.value || "").trim().toLowerCase();
+      const rows = Object.values(state.squads || {})
+        .filter(s => adminMatches(s, query))
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      if (!rows.length) {
+        list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads yet.</div>`;
+        return;
+      }
+      list.innerHTML = rows.map(s => `
+        <div class="queue-item">
+          <div>
+            <div style="font-weight:800;color:var(--ieee-blue-dark);">
+              ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
+              <span class="admin-badge">${escapeHtml(s.size || "Trio")}</span> ${adminBadge(s)}
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
+              Capt. ${escapeHtml(s.captain || "")} (${escapeHtml(s.captainId || "no ID")}) · ${escapeHtml(s.phone || "")}${s.members ? " · Team: " + escapeHtml(s.members) : ""}
+            </div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+              Z1 ${s.z1 || 0} · Z2 ${s.z2 || 0} · Z3 ${s.z3 || 0} · Bonus ${s.bonus || 0} · Total ${s.total || 0}
+            </div>
+          </div>
+          <div class="admin-actions">
+            <button class="btn btn-outline btn-xs" onclick="adminOpenEdit('${s.id}')">✏️ Edit</button>
+            <button class="btn btn-ghost btn-xs" onclick="adminResetSquadScore('${s.id}')">↺ Score</button>
+            <button class="btn btn-ghost btn-xs" onclick="adminDeleteSquad('${s.id}')">✕</button>
+          </div>
+        </div>`).join("");
+    }
+
+    function adminOpenEdit(id) {
+      const s = state.squads[id];
+      if (!s) return;
+      adminEditingId = id;
+      const set = (k, v) => { document.getElementById(k).value = v || ""; };
+      set("adminEdName", s.name);
+      set("adminEdSize", s.size || "Trio");
+      set("adminEdCaptain", s.captain);
+      set("adminEdCaptainId", s.captainId);
+      set("adminEdPhone", s.phone);
+      set("adminEdP2Name", s.teammate2 && s.teammate2.name);
+      set("adminEdP2Phone", s.teammate2 && s.teammate2.phone);
+      set("adminEdP3Name", s.teammate3 && s.teammate3.name);
+      set("adminEdP3Phone", s.teammate3 && s.teammate3.phone);
+      set("adminEdStatus", s.status || "Waiting");
+      set("adminEdLane", s.lane);
+      document.getElementById("adminEditTitle").textContent = `✏️ Edit ${s.id}`;
+      document.getElementById("adminEditCard").style.display = "block";
+      setAdminTab("squads");
+      document.getElementById("adminEditCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function adminCancelEdit() {
+      adminEditingId = "";
+      const card = document.getElementById("adminEditCard");
+      if (card) card.style.display = "none";
+    }
+
+    async function adminSaveEdit() {
+      const id = adminEditingId;
+      const s = state.squads[id];
+      if (!s) { adminCancelEdit(); return; }
+      const v = k => document.getElementById(k).value.trim();
+
+      const name = v("adminEdName");
+      const captain = v("adminEdCaptain");
+      const phone = v("adminEdPhone");
+      if (!name || !captain || !phone) {
+        showToast("Squad name, captain and phone are required.");
+        return;
+      }
+
+      const size = document.getElementById("adminEdSize").value;
+      const status = document.getElementById("adminEdStatus").value;
+      const lane = document.getElementById("adminEdLane").value;
+
+      if (status === "Playing") {
+        if (!lane) { showToast("Pick a lane for a Playing squad."); return; }
+        const clash = Object.values(state.squads).find(x => x.id !== id && x.status === "Playing" && x.lane === lane);
+        if (clash) { showToast(`${lane} is already used by ${clash.name}.`); return; }
+      }
+
+      const p2 = size === "Solo" ? { name: "", phone: "" } : { name: v("adminEdP2Name"), phone: v("adminEdP2Phone") };
+      const p3 = size === "Trio" ? { name: v("adminEdP3Name"), phone: v("adminEdP3Phone") } : { name: "", phone: "" };
+      if (size === "Duo" && !p2.name) {
+        showToast("A Duo needs Player 2's name.");
+        return;
+      }
+
+      const patch = {
+        name,
+        captain,
+        captainId: v("adminEdCaptainId"),
+        phone,
+        size,
+        teammate2: p2,
+        teammate3: p3,
+        members: [p2.name, p3.name].filter(Boolean).join(", "),
+        status,
+        lane: status === "Playing" ? lane : ""
+      };
+      if (status === "Playing") patch.lastLane = lane;
+
+      await adminPatchSquad(id, patch);
+      adminCancelEdit();
+      showToast(`💾 Saved ${name}.`);
+    }
+
+    async function adminResetSquadScore(id) {
+      const s = state.squads[id];
+      if (!s) return;
+      if (!confirm(`Reset all scores for ${s.name} to 0?`)) return;
+      await adminPatchSquad(id, {
+        z1: 0, z2: 0, z3: 0, bonus: 0, total: 0, rawInputs: {},
+        status: s.status === "Scored" ? "Finished" : s.status
+      });
+      showToast(`↺ Reset scores for ${s.name}.`);
+    }
+
+    /* ---- Data & Backend tools ---- */
+    function adminNextSquadId() {
+      let max = 100;
+      Object.keys(state.squads || {}).forEach(k => {
+        const m = /^WS-(\d+)$/.exec(k);
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return "WS-" + (max + 1);
+    }
+
+    async function adminAddTestSquads() {
+      for (let i = 1; i <= 3; i++) {
+        const id = adminNextSquadId();
+        const sq = {
+          id,
+          name: `Test Squad ${i}`,
+          captain: `Test Captain ${i}`,
+          captainId: `00-0000${i}`,
+          phone: `0100000000${i}`,
+          size: "Trio",
+          teammate2: { name: `Test Player ${i}B`, phone: "" },
+          teammate3: { name: `Test Player ${i}C`, phone: "" },
+          members: `Test Player ${i}B, Test Player ${i}C`,
+          status: "Waiting",
+          lane: "",
+          lastLane: "",
+          callNonce: 0,
+          z1: 0, z2: 0, z3: 0, bonus: 0, total: 0,
+          rawInputs: {},
+          createdAt: Date.now() + i
+        };
+        state.squads[id] = sq;
+        if (firebaseReady && db) await db.ref("squads/" + id).set(sq);
+      }
+      saveLocalState();
+      refreshAllViews();
+      showToast("✅ Added 3 test squads to the queue.");
+    }
+
+    async function adminResetScores() {
+      if (!confirm("Reset ALL squad scores to 0? Squads stay registered.")) return;
+      for (const s of Object.values(state.squads || {})) {
+        await adminPatchSquad(s.id, {
+          z1: 0, z2: 0, z3: 0, bonus: 0, total: 0, rawInputs: {},
+          status: s.status === "Scored" ? "Finished" : s.status
+        });
+      }
+      showToast("↺ All scores reset.");
+    }
+
+    async function adminClearFinished() {
+      const doomed = Object.values(state.squads || {}).filter(s => s.status === "Finished" || s.status === "Scored");
+      if (!doomed.length) { showToast("No finished or scored squads to delete."); return; }
+      if (!confirm(`Delete ${doomed.length} finished/scored squad(s)? Their scores leave the leaderboard. Export a backup first if unsure.`)) return;
+      for (const s of doomed) {
+        delete state.squads[s.id];
+        if (firebaseReady && db) await db.ref("squads/" + s.id).remove();
+      }
+      adminCancelEdit();
+      saveLocalState();
+      refreshAllViews();
+      showToast(`🧹 Deleted ${doomed.length} squad(s).`);
+    }
+
+    async function adminWipeAll() {
+      const n = Object.keys(state.squads || {}).length;
+      if (!n) { showToast("There are no squads to delete."); return; }
+      const typed = prompt(`This permanently deletes ALL ${n} squads for everyone.\nType RESET to confirm:`);
+      if (typed !== "RESET") { showToast("Cancelled — nothing was deleted."); return; }
+      const ids = Object.keys(state.squads);
+      state.squads = {};
+      adminCancelEdit();
+      saveLocalState();
+      refreshAllViews();
+      if (firebaseReady && db) {
+        for (const id of ids) await db.ref("squads/" + id).remove();
+      }
+      showToast("🗑️ All squads deleted.");
+    }
+
+    function adminImportBackup(input) {
+      const file = input.files && input.files[0];
+      input.value = "";
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!data || typeof data !== "object" || typeof data.squads !== "object") {
+            throw new Error("Not a Winter Showdown backup file");
+          }
+          const incoming = data.squads || {};
+          if (!confirm(`Import ${Object.keys(incoming).length} squad(s) and REPLACE all current data?`)) return;
+
+          const oldIds = Object.keys(state.squads || {});
+          state.squads = incoming;
+          if (data.eventInfo) state.eventInfo = { ...DEFAULT_EVENT_INFO, ...data.eventInfo };
+          if (data.timer) state.timer = { ...state.timer, ...data.timer };
+          if (data.zone1) state.zone1 = { ...state.zone1, ...data.zone1 };
+          saveLocalState();
+
+          if (firebaseReady && db) {
+            for (const id of oldIds) {
+              if (!incoming[id]) await db.ref("squads/" + id).remove();
+            }
+            for (const id of Object.keys(incoming)) {
+              await db.ref("squads/" + id).set(incoming[id]);
+            }
+            if (data.eventInfo) await db.ref("eventInfo").set(state.eventInfo);
+            if (data.timer) await db.ref("timer").set(state.timer);
+            if (data.zone1) await db.ref("zone1").set(state.zone1);
+          }
+          adminCancelEdit();
+          renderWelcomeContent();
+          refreshAllViews();
+          showToast("✅ Backup imported.");
+        } catch (e) {
+          showToast("❌ Import failed: " + e.message);
+        }
+      };
+      reader.readAsText(file);
     }
 
     function playChime(freq = 784, duration = 0.25) {
