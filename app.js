@@ -1,25 +1,9 @@
-import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
-import {
-  getAuth,
-  onAuthStateChanged,
-  signInAnonymously,
-  signInWithEmailAndPassword
-} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
-import {
-  getDatabase,
-  ref,
-  onValue,
-  set,
-  update,
-  remove,
-  runTransaction
-} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-database.js";
-import { DEFAULT_FIREBASE_CONFIG, STAFF_PINS } from "./firebase-config.js";
-
 /* ==========================================================================
-   1. DEFAULT EVENT CONFIG & ZONE 1 TRIVIA BANK
+   IEEE GUC — WINTER SHOWDOWN (DEC 16–17, 2026)
+   Application Logic (Firebase Compat SDK + Local Fallback)
    ========================================================================== */
-const LOCAL_STATE_KEY = "ws_clean_state_v3";
+
+const LOCAL_STATE_KEY = "ws_clean_state_v4";
 const FB_OVERRIDE_KEY = "ws_firebase_config";
 const MY_SQUAD_KEY = "ws_my_squad_id";
 
@@ -33,7 +17,7 @@ const DEFAULT_EVENT_INFO = {
     "Rapid-fire general & tech trivia. Buzz in fast and answer accurately to build your early lead.",
   z2Title: "Zone 2 · Obstacle Sprint",
   z2Desc:
-    "Physical precision & speed challenge. Clear the lane cleanly without cone penalties.",
+    "Physical precision & speed challenge. Clear the lane cleanly without faults.",
   z3Title: "Zone 3 · Code Cracker",
   z3Desc:
     "Decode the final lock before the 2:00 buzzer sounds to claim massive completion bonuses.",
@@ -67,7 +51,7 @@ const DEFAULT_Z1_QUESTIONS = [
 ];
 
 /* ==========================================================================
-   2. STATE MANAGEMENT
+   1. APPLICATION STATE
    ========================================================================== */
 let db = null;
 let auth = null;
@@ -75,11 +59,13 @@ let firebaseReady = false;
 let serverTimeOffset = 0;
 let selectedStaffRole = "queue";
 let activeStaffRole = null;
+let isAdminSession = false;
 let lastAlertedKey = "";
 let lastBuzzHandledAt = 0;
 let skEditOldMode = false;
 let loadedSkSquadA = "";
 let loadedSkSquadB = "";
+let adminSquadFilter = "all";
 let sharedAudioCtx = null;
 
 let state = {
@@ -107,11 +93,33 @@ let state = {
 let mySquadId = localStorage.getItem(MY_SQUAD_KEY) || "";
 
 /* ==========================================================================
-   3. INITIALIZATION & FIREBASE REAL-TIME SYNC
+   2. SAFE DOM HELPERS
+   ========================================================================== */
+function $(id) {
+  return document.getElementById(id);
+}
+
+function setText(id, text) {
+  const el = $(id);
+  if (el) el.textContent = text;
+}
+
+function setVal(id, value) {
+  const el = $(id);
+  if (el) el.value = value;
+}
+
+function setDisplay(id, value) {
+  const el = $(id);
+  if (el) el.style.display = value;
+}
+
+/* ==========================================================================
+   3. INITIALIZATION & FIREBASE COMPAT REAL-TIME SYNC
    ========================================================================== */
 function spawnSnowflakes() {
-  const layer = document.getElementById("snowLayer");
-  if (!layer) return;
+  const layer = $("snowLayer");
+  if (!layer || layer.children.length > 0) return;
   const glyphs = ["❄", "❅", "❆"];
   for (let i = 0; i < 16; i++) {
     const s = document.createElement("div");
@@ -145,15 +153,15 @@ function resolveFirebaseConfig() {
       if (isValidFirebaseConfig(parsed)) return parsed;
     } catch {}
   }
-  if (isValidFirebaseConfig(DEFAULT_FIREBASE_CONFIG)) {
-    return DEFAULT_FIREBASE_CONFIG;
+  if (isValidFirebaseConfig(window.DEFAULT_FIREBASE_CONFIG)) {
+    return window.DEFAULT_FIREBASE_CONFIG;
   }
   return null;
 }
 
 function updateSyncIndicator(live, text) {
-  const badge = document.getElementById("syncStatusBadge");
-  const label = document.getElementById("syncStatusText");
+  const badge = $("syncStatusBadge");
+  const label = $("syncStatusText");
   if (badge) badge.classList.toggle("live", Boolean(live));
   if (label) label.textContent = text;
 }
@@ -169,9 +177,9 @@ function applyTheme(theme) {
 function syncThemeToggleUI(theme) {
   const current = theme || document.documentElement.getAttribute("data-theme") || "light";
   const isDark = current === "dark";
-  const btn = document.getElementById("themeToggleBtn");
-  const icon = document.getElementById("themeThumbIcon");
-  const label = document.getElementById("themeLabelText");
+  const btn = $("themeToggleBtn");
+  const icon = $("themeThumbIcon");
+  const label = $("themeLabelText");
   if (btn) btn.setAttribute("aria-checked", isDark ? "true" : "false");
   if (icon) icon.textContent = isDark ? "🌙" : "☀️";
   if (label) label.textContent = isDark ? "Dark" : "Light";
@@ -184,7 +192,7 @@ function toggleTheme() {
 
 async function initFirebaseConnection() {
   const cfg = resolveFirebaseConfig();
-  if (!cfg) {
+  if (!cfg || typeof window.firebase === "undefined") {
     firebaseReady = false;
     db = null;
     auth = null;
@@ -195,18 +203,18 @@ async function initFirebaseConnection() {
   updateSyncIndicator(false, "Connecting to Firebase...");
 
   try {
-    for (const existing of getApps()) {
-      await deleteApp(existing);
+    if (firebase.apps && firebase.apps.length) {
+      await Promise.all(firebase.apps.map((app) => app.delete()));
     }
-    const app = initializeApp(cfg);
-    auth = getAuth(app);
-    db = getDatabase(app);
+    firebase.initializeApp(cfg);
+    auth = firebase.auth();
+    db = firebase.database();
 
     await new Promise((resolve) => {
-      const unsub = onAuthStateChanged(auth, async (user) => {
+      const unsub = auth.onAuthStateChanged(async (user) => {
         if (!user) {
           try {
-            await signInAnonymously(auth);
+            await auth.signInAnonymously();
           } catch (err) {
             console.warn("Anonymous sign-in note:", err.message);
             unsub();
@@ -219,11 +227,11 @@ async function initFirebaseConnection() {
       });
     });
 
-    onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+    db.ref(".info/serverTimeOffset").on("value", (snap) => {
       serverTimeOffset = snap.val() || 0;
     });
 
-    onValue(ref(db, ".info/connected"), (snap) => {
+    db.ref(".info/connected").on("value", (snap) => {
       const connected = Boolean(snap.val());
       firebaseReady = connected;
       updateSyncIndicator(
@@ -232,33 +240,33 @@ async function initFirebaseConnection() {
       );
     });
 
-    onValue(ref(db, "eventInfo"), (snap) => {
+    db.ref("eventInfo").on("value", (snap) => {
       if (snap.exists()) {
         state.eventInfo = { ...DEFAULT_EVENT_INFO, ...snap.val() };
         saveLocalState();
         renderWelcomeContent();
       } else {
-        set(ref(db, "eventInfo"), state.eventInfo).catch(() => {});
+        db.ref("eventInfo").set(state.eventInfo).catch(() => {});
       }
     });
 
-    onValue(ref(db, "squads"), (snap) => {
+    db.ref("squads").on("value", (snap) => {
       state.squads = snap.val() || {};
       saveLocalState();
       refreshAllViews();
     });
 
-    onValue(ref(db, "timer"), (snap) => {
+    db.ref("timer").on("value", (snap) => {
       if (snap.exists()) {
         state.timer = { ...state.timer, ...snap.val() };
         saveLocalState();
         syncRefClockUI();
       } else {
-        set(ref(db, "timer"), state.timer).catch(() => {});
+        db.ref("timer").set(state.timer).catch(() => {});
       }
     });
 
-    onValue(ref(db, "zone1"), (snap) => {
+    db.ref("zone1").on("value", (snap) => {
       if (snap.exists()) {
         const val = snap.val();
         state.zone1 = {
@@ -280,7 +288,7 @@ async function initFirebaseConnection() {
         handleZone1BuzzerSideEffect();
         refreshAllViews();
       } else {
-        set(ref(db, "zone1"), state.zone1).catch(() => {});
+        db.ref("zone1").set(state.zone1).catch(() => {});
       }
     });
   } catch (err) {
@@ -301,7 +309,10 @@ async function initApp() {
 }
 
 function loadLocalState() {
-  const raw = localStorage.getItem(LOCAL_STATE_KEY) || localStorage.getItem("ws_clean_state_v2");
+  const raw =
+    localStorage.getItem(LOCAL_STATE_KEY) ||
+    localStorage.getItem("ws_clean_state_v3") ||
+    localStorage.getItem("ws_clean_state_v2");
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
@@ -314,7 +325,8 @@ function loadLocalState() {
             Array.isArray(parsed.zone1.questions) && parsed.zone1.questions.length
               ? parsed.zone1.questions
               : DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
-          currentQIndex: typeof parsed.zone1.currentQIndex === "number" ? parsed.zone1.currentQIndex : 0,
+          currentQIndex:
+            typeof parsed.zone1.currentQIndex === "number" ? parsed.zone1.currentQIndex : 0,
           revealed: parsed.zone1.revealed !== false,
           buzzer: {
             lockedSide: "",
@@ -354,6 +366,8 @@ function refreshAllViews() {
   renderZone1RefereePanel();
   renderZone1LiveStation();
   populateScorekeeperDropdowns();
+  renderAdminPanel();
+  syncAdminHubFab();
 }
 
 /* ==========================================================================
@@ -361,17 +375,22 @@ function refreshAllViews() {
    ========================================================================== */
 function showScreen(screenId) {
   document.querySelectorAll(".screen").forEach((el) => el.classList.remove("active"));
-  const target = document.getElementById(screenId);
+  const target = $(screenId);
   if (target) target.classList.add("active");
 
-  const container = document.getElementById("mainContainer");
+  const container = $("mainContainer");
   if (container) {
-    if (screenId === "station-scorekeeper" || screenId === "station-zone1") {
+    if (
+      screenId === "station-scorekeeper" ||
+      screenId === "station-zone1" ||
+      screenId === "station-admin"
+    ) {
       container.classList.add("wide-mode");
     } else {
       container.classList.remove("wide-mode");
     }
   }
+  syncAdminHubFab();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -389,7 +408,7 @@ function openMyTicket() {
 }
 
 function updateMyTicketNav() {
-  const btn = document.getElementById("navMyTicketBtn");
+  const btn = $("navMyTicketBtn");
   if (!btn) return;
   if (mySquadId && state.squads[mySquadId]) {
     btn.style.display = "inline-flex";
@@ -399,80 +418,86 @@ function updateMyTicketNav() {
   }
 }
 
+function syncAdminHubFab() {
+  const fab = $("adminHubFab");
+  if (!fab) return;
+  const onAdmin = $("station-admin")?.classList.contains("active");
+  fab.classList.toggle("show", Boolean(isAdminSession && !onAdmin));
+}
+
 /* ==========================================================================
-   5. EDITABLE WELCOME PAGE CONTENT & Z1 QUESTION BANK
+   5. EDITABLE WELCOME PAGE CONTENT & ZONE 1 QUESTION BANK
    ========================================================================== */
 function renderWelcomeContent() {
   const info = state.eventInfo;
-  document.getElementById("navEventTitle").textContent = info.title;
-  document.getElementById("welcomeTitle").textContent = info.title;
-  document.getElementById("welcomeMeta").textContent = info.meta;
-  document.getElementById("welcomeAbout").textContent = info.about;
-  document.getElementById("zone1Title").textContent = info.z1Title;
-  document.getElementById("zone1Desc").textContent = info.z1Desc;
-  document.getElementById("zone2Title").textContent = info.z2Title;
-  document.getElementById("zone2Desc").textContent = info.z2Desc;
-  document.getElementById("zone3Title").textContent = info.z3Title;
-  document.getElementById("zone3Desc").textContent = info.z3Desc;
-  document.getElementById("reward1Desc").textContent = info.reward1;
-  document.getElementById("reward2Desc").textContent = info.reward2;
-  document.getElementById("reward3Desc").textContent = info.reward3;
-  document.getElementById("rewardBonusDesc").textContent = info.rewardBonus;
+  setText("navEventTitle", info.title);
+  setText("welcomeTitle", info.title);
+  setText("welcomeMeta", info.meta);
+  setText("welcomeAbout", info.about);
+  setText("zone1Title", info.z1Title);
+  setText("zone1Desc", info.z1Desc);
+  setText("zone2Title", info.z2Title);
+  setText("zone2Desc", info.z2Desc);
+  setText("zone3Title", info.z3Title);
+  setText("zone3Desc", info.z3Desc);
+  setText("reward1Desc", info.reward1);
+  setText("reward2Desc", info.reward2);
+  setText("reward3Desc", info.reward3);
+  setText("rewardBonusDesc", info.rewardBonus);
 }
 
 function populateAdminEditor() {
   const info = state.eventInfo;
-  document.getElementById("edEventTitle").value = info.title;
-  document.getElementById("edEventMeta").value = info.meta;
-  document.getElementById("edEventAbout").value = info.about;
-  document.getElementById("edZ1Title").value = info.z1Title;
-  document.getElementById("edZ1Desc").value = info.z1Desc;
-  document.getElementById("edZ2Title").value = info.z2Title;
-  document.getElementById("edZ2Desc").value = info.z2Desc;
-  document.getElementById("edZ3Title").value = info.z3Title;
-  document.getElementById("edZ3Desc").value = info.z3Desc;
-  document.getElementById("edReward1").value = info.reward1;
-  document.getElementById("edReward2").value = info.reward2;
-  document.getElementById("edReward3").value = info.reward3;
-  document.getElementById("edRewardBonus").value = info.rewardBonus;
+  setVal("edEventTitle", info.title);
+  setVal("edEventMeta", info.meta);
+  setVal("edEventAbout", info.about);
+  setVal("edZ1Title", info.z1Title);
+  setVal("edZ1Desc", info.z1Desc);
+  setVal("edZ2Title", info.z2Title);
+  setVal("edZ2Desc", info.z2Desc);
+  setVal("edZ3Title", info.z3Title);
+  setVal("edZ3Desc", info.z3Desc);
+  setVal("edReward1", info.reward1);
+  setVal("edReward2", info.reward2);
+  setVal("edReward3", info.reward3);
+  setVal("edRewardBonus", info.rewardBonus);
 
-  const qLines = (state.zone1.questions || []).map((item) => `${item.q} | ${item.a}`).join("
-");
-  document.getElementById("edZ1QuestionsText").value = qLines;
+  const qLines = (state.zone1.questions || []).map((item) => `${item.q} | ${item.a}`).join("\n");
+  setVal("edZ1QuestionsText", qLines);
 
   const currentCfg = resolveFirebaseConfig();
   if (currentCfg) {
-    document.getElementById("adminFirebaseJson").value = JSON.stringify(currentCfg, null, 2);
+    setVal("adminFirebaseJson", JSON.stringify(currentCfg, null, 2));
   }
 }
 
 async function saveEditableEventInfo() {
   const updated = {
-    title: document.getElementById("edEventTitle").value.trim() || DEFAULT_EVENT_INFO.title,
-    meta: document.getElementById("edEventMeta").value.trim() || DEFAULT_EVENT_INFO.meta,
-    about: document.getElementById("edEventAbout").value.trim() || DEFAULT_EVENT_INFO.about,
-    z1Title: document.getElementById("edZ1Title").value.trim() || DEFAULT_EVENT_INFO.z1Title,
-    z1Desc: document.getElementById("edZ1Desc").value.trim() || DEFAULT_EVENT_INFO.z1Desc,
-    z2Title: document.getElementById("edZ2Title").value.trim() || DEFAULT_EVENT_INFO.z2Title,
-    z2Desc: document.getElementById("edZ2Desc").value.trim() || DEFAULT_EVENT_INFO.z2Desc,
-    z3Title: document.getElementById("edZ3Title").value.trim() || DEFAULT_EVENT_INFO.z3Title,
-    z3Desc: document.getElementById("edZ3Desc").value.trim() || DEFAULT_EVENT_INFO.z3Desc,
-    reward1: document.getElementById("edReward1").value.trim() || DEFAULT_EVENT_INFO.reward1,
-    reward2: document.getElementById("edReward2").value.trim() || DEFAULT_EVENT_INFO.reward2,
-    reward3: document.getElementById("edReward3").value.trim() || DEFAULT_EVENT_INFO.reward3,
-    rewardBonus: document.getElementById("edRewardBonus").value.trim() || DEFAULT_EVENT_INFO.rewardBonus
+    title: $("edEventTitle")?.value.trim() || DEFAULT_EVENT_INFO.title,
+    meta: $("edEventMeta")?.value.trim() || DEFAULT_EVENT_INFO.meta,
+    about: $("edEventAbout")?.value.trim() || DEFAULT_EVENT_INFO.about,
+    z1Title: $("edZ1Title")?.value.trim() || DEFAULT_EVENT_INFO.z1Title,
+    z1Desc: $("edZ1Desc")?.value.trim() || DEFAULT_EVENT_INFO.z1Desc,
+    z2Title: $("edZ2Title")?.value.trim() || DEFAULT_EVENT_INFO.z2Title,
+    z2Desc: $("edZ2Desc")?.value.trim() || DEFAULT_EVENT_INFO.z2Desc,
+    z3Title: $("edZ3Title")?.value.trim() || DEFAULT_EVENT_INFO.z3Title,
+    z3Desc: $("edZ3Desc")?.value.trim() || DEFAULT_EVENT_INFO.z3Desc,
+    reward1: $("edReward1")?.value.trim() || DEFAULT_EVENT_INFO.reward1,
+    reward2: $("edReward2")?.value.trim() || DEFAULT_EVENT_INFO.reward2,
+    reward3: $("edReward3")?.value.trim() || DEFAULT_EVENT_INFO.reward3,
+    rewardBonus: $("edRewardBonus")?.value.trim() || DEFAULT_EVENT_INFO.rewardBonus
   };
   state.eventInfo = updated;
   renderWelcomeContent();
   saveLocalState();
   if (db) {
-    await set(ref(db, "eventInfo"), updated);
+    await db.ref("eventInfo").set(updated);
   }
   showToast("✅ Welcome page & rewards updated!");
 }
 
 async function saveZone1QuestionBank() {
-  const raw = document.getElementById("edZ1QuestionsText").value.trim();
+  const raw = ($("edZ1QuestionsText")?.value || "").trim();
   const lines = raw
     .split("\n")
     .map((l) => l.trim())
@@ -496,7 +521,7 @@ async function saveZone1QuestionBank() {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "zone1"), { questions: parsed, currentQIndex: 0 });
+    await db.ref("zone1").update({ questions: parsed, currentQIndex: 0 });
   }
   showToast(`✅ Saved ${parsed.length} Zone 1 trivia questions!`);
 }
@@ -508,7 +533,7 @@ async function resetDefaultZone1Questions() {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "zone1"), { questions: state.zone1.questions, currentQIndex: 0 });
+    await db.ref("zone1").update({ questions: state.zone1.questions, currentQIndex: 0 });
   }
   showToast("↺ Default Zone 1 questions restored.");
 }
@@ -525,38 +550,39 @@ function getNextSquadId() {
 }
 
 function updateRegRosterFields() {
-  const size = document.getElementById("regSize").value;
-  const p2Box = document.getElementById("regP2Box");
-  const p3Box = document.getElementById("regP3Box");
-  const notice = document.getElementById("regFormatNotice");
-  const p1Heading = document.getElementById("regP1Heading");
-  const p2NameInput = document.getElementById("regP2Name");
-  const p2NameLabel = document.getElementById("regP2NameLabel");
+  const sizeEl = $("regSize");
+  if (!sizeEl) return;
+  const size = sizeEl.value;
+  const p2NameInput = $("regP2Name");
 
   if (size === "Solo") {
-    p2Box.style.display = "none";
-    p3Box.style.display = "none";
-    p2NameInput.required = false;
-    p1Heading.textContent = "Solo Player Information";
-    notice.style.display = "block";
-    notice.textContent =
-      "ℹ️ Solo Entry: You'll get your ticket immediately and be auto-paired into a 3-player Trio as soon as teammates join!";
+    setDisplay("regP2Box", "none");
+    setDisplay("regP3Box", "none");
+    if (p2NameInput) p2NameInput.required = false;
+    setText("regP1Heading", "Solo Player Information");
+    setDisplay("regFormatNotice", "block");
+    setText(
+      "regFormatNotice",
+      "ℹ️ Solo Entry: You'll get your ticket immediately and be auto-paired into a 3-player Trio as soon as teammates join!"
+    );
   } else if (size === "Duo") {
-    p2Box.style.display = "block";
-    p3Box.style.display = "none";
-    p2NameInput.required = true;
-    p2NameLabel.textContent = "Full Name *";
-    p1Heading.textContent = "Player 1 · Squad Captain";
-    notice.style.display = "block";
-    notice.textContent =
-      "ℹ️ Duo Squad: Fill in both players' info below — we'll auto-pair a Solo player with your squad to complete your Trio!";
+    setDisplay("regP2Box", "block");
+    setDisplay("regP3Box", "none");
+    if (p2NameInput) p2NameInput.required = true;
+    setText("regP2NameLabel", "Full Name *");
+    setText("regP1Heading", "Player 1 · Squad Captain");
+    setDisplay("regFormatNotice", "block");
+    setText(
+      "regFormatNotice",
+      "ℹ️ Duo Squad: Fill in both players' info below — we'll auto-pair a Solo player with your squad to complete your Trio!"
+    );
   } else {
-    p2Box.style.display = "block";
-    p3Box.style.display = "block";
-    p2NameInput.required = false;
-    p2NameLabel.textContent = "Full Name";
-    p1Heading.textContent = "Player 1 · Squad Captain";
-    notice.style.display = "none";
+    setDisplay("regP2Box", "block");
+    setDisplay("regP3Box", "block");
+    if (p2NameInput) p2NameInput.required = false;
+    setText("regP2NameLabel", "Full Name");
+    setText("regP1Heading", "Player 1 · Squad Captain");
+    setDisplay("regFormatNotice", "none");
   }
 }
 
@@ -587,13 +613,13 @@ async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
     pairedCount += 1;
 
     if (db) {
-      await update(ref(db, "squads/" + duo.id), {
+      await db.ref("squads/" + duo.id).update({
         size: "Trio",
         teammate3: duo.teammate3,
         members: duo.members,
         callNonce: duo.callNonce
       });
-      await remove(ref(db, "squads/" + solo.id));
+      await db.ref("squads/" + solo.id).remove();
     }
   }
 
@@ -617,15 +643,15 @@ async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
     pairedCount += 1;
 
     if (db) {
-      await update(ref(db, "squads/" + s1.id), {
+      await db.ref("squads/" + s1.id).update({
         size: "Trio",
         teammate2: s1.teammate2,
         teammate3: s1.teammate3,
         members: s1.members,
         callNonce: s1.callNonce
       });
-      await remove(ref(db, "squads/" + s2.id));
-      await remove(ref(db, "squads/" + s3.id));
+      await db.ref("squads/" + s2.id).remove();
+      await db.ref("squads/" + s3.id).remove();
     }
   }
 
@@ -634,16 +660,16 @@ async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
 
 async function handleSquadRegister(e) {
   e.preventDefault();
-  const name = document.getElementById("regSquadName").value.trim();
-  const captain = document.getElementById("regCaptain").value.trim();
-  const phone = document.getElementById("regPhone").value.trim();
-  const day = document.getElementById("regDay").value;
-  const size = document.getElementById("regSize").value || "Trio";
+  const name = ($("regSquadName")?.value || "").trim();
+  const captain = ($("regCaptain")?.value || "").trim();
+  const captainId = ($("regCaptainId")?.value || "").trim();
+  const phone = ($("regPhone")?.value || "").trim();
+  const size = $("regSize")?.value || "Trio";
 
-  const p2Name = size !== "Solo" ? document.getElementById("regP2Name").value.trim() : "";
-  const p2Phone = size !== "Solo" ? document.getElementById("regP2Phone").value.trim() : "";
-  const p3Name = size === "Trio" ? document.getElementById("regP3Name").value.trim() : "";
-  const p3Phone = size === "Trio" ? document.getElementById("regP3Phone").value.trim() : "";
+  const p2Name = size !== "Solo" ? ($("regP2Name")?.value || "").trim() : "";
+  const p2Phone = size !== "Solo" ? ($("regP2Phone")?.value || "").trim() : "";
+  const p3Name = size === "Trio" ? ($("regP3Name")?.value || "").trim() : "";
+  const p3Phone = size === "Trio" ? ($("regP3Phone")?.value || "").trim() : "";
 
   if (!name || !captain || !phone) return;
   if (size === "Duo" && !p2Name) {
@@ -658,8 +684,8 @@ async function handleSquadRegister(e) {
     id: squadId,
     name,
     captain,
+    captainId,
     phone,
-    day,
     size,
     teammate2: { name: p2Name, phone: p2Phone },
     teammate3: { name: p3Name, phone: p3Phone },
@@ -679,7 +705,7 @@ async function handleSquadRegister(e) {
 
   state.squads[squadId] = squadObj;
   if (db) {
-    await set(ref(db, "squads/" + squadId), squadObj);
+    await db.ref("squads/" + squadId).set(squadObj);
   }
 
   let finalTicketId = squadId;
@@ -696,7 +722,7 @@ async function handleSquadRegister(e) {
   mySquadId = finalTicketId;
   localStorage.setItem(MY_SQUAD_KEY, finalTicketId);
   e.target.reset();
-  document.getElementById("regSize").value = "Trio";
+  setVal("regSize", "Trio");
   updateRegRosterFields();
   refreshAllViews();
   showScreen("screen-ticket");
@@ -709,28 +735,30 @@ async function handleSquadRegister(e) {
 
 function handleSquadLogin(e) {
   e.preventDefault();
-  const q = document.getElementById("loginSquadQuery").value.trim().toLowerCase();
+  const q = ($("loginSquadQuery")?.value || "").trim().toLowerCase();
   if (!q) return;
 
+  const qCompact = q.replace(/\s+/g, "");
   const squads = Object.values(state.squads || {});
   const match = squads.find(
     (s) =>
       (s.id && s.id.toLowerCase() === q) ||
+      (s.captainId && s.captainId.toLowerCase() === q) ||
       (s.name && s.name.toLowerCase() === q) ||
       (s.captain && s.captain.toLowerCase() === q) ||
-      (s.phone && s.phone.replace(/\s+/g, "") === q.replace(/\s+/g, "")) ||
+      (s.phone && s.phone.replace(/\s+/g, "") === qCompact) ||
       (s.teammate2?.name && s.teammate2.name.toLowerCase() === q) ||
       (s.teammate3?.name && s.teammate3.name.toLowerCase() === q)
   );
 
   if (!match) {
-    showToast("❌ Squad not found. Check your ID/Name or register first.");
+    showToast("❌ Squad not found. Search by Squad ID, Captain ID, Name, or Phone.");
     return;
   }
 
   mySquadId = match.id;
   localStorage.setItem(MY_SQUAD_KEY, match.id);
-  document.getElementById("loginSquadQuery").value = "";
+  setVal("loginSquadQuery", "");
   refreshAllViews();
   showScreen("screen-ticket");
   showToast(`✅ Checked in as ${match.name}!`);
@@ -744,36 +772,36 @@ function logoutSquadTicket() {
 }
 
 function toggleTicketRosterEditor(forceState) {
-  const box = document.getElementById("ticketRosterEditBox");
+  const box = $("ticketRosterEditBox");
   const sq = mySquadId ? state.squads[mySquadId] : null;
   if (!box || !sq) return;
   const show = typeof forceState === "boolean" ? forceState : box.style.display === "none";
   box.style.display = show ? "block" : "none";
   if (show) {
     const normalizedSize = ["Solo", "Duo", "Trio"].includes(sq.size) ? sq.size : "Trio";
-    document.getElementById("editTicketSize").value = normalizedSize;
-    document.getElementById("editTicketP2Name").value = (sq.teammate2 && sq.teammate2.name) || "";
-    document.getElementById("editTicketP2Phone").value = (sq.teammate2 && sq.teammate2.phone) || "";
-    document.getElementById("editTicketP3Name").value = (sq.teammate3 && sq.teammate3.name) || "";
-    document.getElementById("editTicketP3Phone").value = (sq.teammate3 && sq.teammate3.phone) || "";
+    setVal("editTicketSize", normalizedSize);
+    setVal("editTicketP2Name", (sq.teammate2 && sq.teammate2.name) || "");
+    setVal("editTicketP2Phone", (sq.teammate2 && sq.teammate2.phone) || "");
+    setVal("editTicketP3Name", (sq.teammate3 && sq.teammate3.name) || "");
+    setVal("editTicketP3Phone", (sq.teammate3 && sq.teammate3.phone) || "");
     syncTicketRosterEditorVisibility();
   }
 }
 
 function syncTicketRosterEditorVisibility() {
-  const sz = document.getElementById("editTicketSize").value;
-  document.getElementById("editTicketP2Row").style.display = sz === "Solo" ? "none" : "grid";
-  document.getElementById("editTicketP3Row").style.display = sz === "Trio" ? "grid" : "none";
+  const sz = $("editTicketSize")?.value || "Trio";
+  setDisplay("editTicketP2Row", sz === "Solo" ? "none" : "grid");
+  setDisplay("editTicketP3Row", sz === "Trio" ? "grid" : "none");
 }
 
 async function saveTicketRosterUpdate() {
   const sq = mySquadId ? state.squads[mySquadId] : null;
   if (!sq) return;
-  const size = document.getElementById("editTicketSize").value;
-  const p2Name = size !== "Solo" ? document.getElementById("editTicketP2Name").value.trim() : "";
-  const p2Phone = size !== "Solo" ? document.getElementById("editTicketP2Phone").value.trim() : "";
-  const p3Name = size === "Trio" ? document.getElementById("editTicketP3Name").value.trim() : "";
-  const p3Phone = size === "Trio" ? document.getElementById("editTicketP3Phone").value.trim() : "";
+  const size = $("editTicketSize")?.value || "Trio";
+  const p2Name = size !== "Solo" ? ($("editTicketP2Name")?.value || "").trim() : "";
+  const p2Phone = size !== "Solo" ? ($("editTicketP2Phone")?.value || "").trim() : "";
+  const p3Name = size === "Trio" ? ($("editTicketP3Name")?.value || "").trim() : "";
+  const p3Phone = size === "Trio" ? ($("editTicketP3Phone")?.value || "").trim() : "";
   const members = [p2Name, p3Name].filter(Boolean).join(", ");
 
   const patch = {
@@ -787,7 +815,7 @@ async function saveTicketRosterUpdate() {
   refreshAllViews();
   toggleTicketRosterEditor(false);
   if (db) {
-    await update(ref(db, "squads/" + sq.id), patch);
+    await db.ref("squads/" + sq.id).update(patch);
   }
   showToast("✅ Squad roster updated!");
 }
@@ -796,56 +824,79 @@ function renderMyTicket() {
   const sq = mySquadId ? state.squads[mySquadId] : null;
   if (!sq) return;
 
-  document.getElementById("ticketIdText").textContent = sq.id;
-  document.getElementById("ticketSquadName").textContent = sq.name;
+  setText("ticketIdText", sq.id);
+  setText("ticketSquadName", sq.name);
   const fmtBadge = sq.size || "Trio";
-  document.getElementById("ticketMetaText").textContent = `Captain: ${sq.captain} · ${fmtBadge} · ${sq.day}`;
-  document.getElementById("ticketRosterText").textContent = sq.members
-    ? `Teammates: ${sq.members}`
-    : `${fmtBadge} Squad`;
+  const idTag = sq.captainId ? ` (${sq.captainId})` : "";
+  setText("ticketMetaText", `Captain: ${sq.captain}${idTag} · ${fmtBadge}`);
+  setText(
+    "ticketRosterText",
+    sq.members ? `Teammates: ${sq.members}` : `${fmtBadge} Squad`
+  );
 
   const waiting = Object.values(state.squads || {})
     .filter((s) => s.status === "Waiting" || s.status === "OnDeck")
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   const posIdx = waiting.findIndex((s) => s.id === sq.id);
-  document.getElementById("ticketQueuePos").textContent =
+  setText(
+    "ticketQueuePos",
     sq.status === "Playing"
       ? sq.lane || "ARENA"
       : sq.status === "Finished" || sq.status === "Scored"
       ? "DONE"
       : posIdx >= 0
       ? `#${posIdx + 1}`
-      : "—";
+      : "—"
+  );
 
-  const pill = document.getElementById("ticketStatusPill");
-  const banner = document.getElementById("ticketCallBanner");
-  const z1Panel = document.getElementById("ticketZ1BuzzerPanel");
-  pill.className = "ticket-status-pill";
+  const pill = $("ticketStatusPill");
+  const banner = $("ticketCallBanner");
+  const z1Panel = $("ticketZ1BuzzerPanel");
+  const lockedNotice = $("ticketBuzzerLockedNotice");
+  if (pill) pill.className = "ticket-status-pill";
 
+  // Zone 1 Buzzer access restricted strictly to squads On Deck or Playing (Lane A / Lane B)
   if (sq.status === "Playing") {
-    pill.classList.add("called");
-    pill.textContent = `🚨 CALLED · ${sq.lane || "ARENA"}`;
-    banner.classList.add("visible");
-    document.getElementById("callBannerHeadline").textContent = `YOUR SQUAD IS UP! (${sq.lane || "ARENA"})`;
-    document.getElementById("callBannerSub").textContent = `${sq.name} (${sq.id}), report to ${sq.lane || "the arena"} immediately!`;
-    z1Panel.style.display = "block";
+    if (pill) {
+      pill.classList.add("called");
+      pill.textContent = `🚨 CALLED · ${sq.lane || "ARENA"}`;
+    }
+    if (banner) banner.classList.add("visible");
+    setText("callBannerHeadline", `YOUR SQUAD IS UP! (${sq.lane || "ARENA"})`);
+    setText(
+      "callBannerSub",
+      `${sq.name} (${sq.id}), report to ${sq.lane || "the arena"} immediately!`
+    );
+    if (z1Panel) z1Panel.style.display = "block";
+    if (lockedNotice) lockedNotice.style.display = "none";
     syncTicketBuzzerButton(sq);
   } else if (sq.status === "OnDeck") {
-    pill.classList.add("ondeck");
-    pill.textContent = "⏳ ON DECK — GET READY";
-    banner.classList.add("visible");
-    document.getElementById("callBannerHeadline").textContent = "GET READY — YOU’RE ON DECK!";
-    document.getElementById("callBannerSub").textContent = "Head toward the staging area. Your match starts next!";
-    z1Panel.style.display = "none";
+    if (pill) {
+      pill.classList.add("ondeck");
+      pill.textContent = "⏳ ON DECK — GET READY";
+    }
+    if (banner) banner.classList.add("visible");
+    setText("callBannerHeadline", "GET READY — YOU’RE ON DECK!");
+    setText(
+      "callBannerSub",
+      "Head toward the staging area. Zone 1 buzzer unlocked for standby."
+    );
+    if (z1Panel) z1Panel.style.display = "block";
+    if (lockedNotice) lockedNotice.style.display = "none";
+    syncTicketBuzzerButton(sq);
   } else if (sq.status === "Finished" || sq.status === "Scored") {
-    pill.classList.add("done");
-    pill.textContent = "✅ Run Completed";
-    banner.classList.remove("visible");
-    z1Panel.style.display = "none";
+    if (pill) {
+      pill.classList.add("done");
+      pill.textContent = "✅ Run Completed";
+    }
+    if (banner) banner.classList.remove("visible");
+    if (z1Panel) z1Panel.style.display = "none";
+    if (lockedNotice) lockedNotice.style.display = "block";
   } else {
-    pill.textContent = "Waiting in Queue";
-    banner.classList.remove("visible");
-    z1Panel.style.display = "none";
+    if (pill) pill.textContent = "Waiting in Queue";
+    if (banner) banner.classList.remove("visible");
+    if (z1Panel) z1Panel.style.display = "none";
+    if (lockedNotice) lockedNotice.style.display = "block";
   }
 
   const alertKey = `${sq.id}_${sq.status}_${sq.callNonce || 0}`;
@@ -854,15 +905,16 @@ function renderMyTicket() {
     triggerDeviceBuzzAndChime();
   }
 
-  document.getElementById("tScoreZ1").textContent = sq.z1 || 0;
-  document.getElementById("tScoreZ2").textContent = sq.z2 || 0;
-  document.getElementById("tScoreZ3").textContent = sq.z3 || 0;
-  document.getElementById("tScoreTotal").textContent = sq.total || 0;
+  setText("tScoreZ1", sq.z1 || 0);
+  setText("tScoreZ2", sq.z2 || 0);
+  setText("tScoreZ3", sq.z3 || 0);
+  setText("tScoreTotal", sq.total || 0);
 }
 
 function syncTicketBuzzerButton(sq) {
-  const btn = document.getElementById("ticketBigBuzzerBtn");
-  const note = document.getElementById("ticketBuzzerStatusNote");
+  const btn = $("ticketBigBuzzerBtn");
+  const note = $("ticketBuzzerStatusNote");
+  if (!btn) return;
   const bz = state.zone1.buzzer || {};
   const mySide = sq.lane === "Lane B" ? "B" : "A";
 
@@ -870,17 +922,17 @@ function syncTicketBuzzerButton(sq) {
   if (!bz.lockedSide) {
     btn.disabled = false;
     btn.innerHTML = `<span>🔔 BUZZ IN!</span><span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap first to answer!</span>`;
-    note.textContent = "🟢 Buzzer is OPEN — ready for next question!";
+    if (note) note.textContent = "🟢 Buzzer is OPEN — ready for next question!";
   } else if (bz.lockedSide === mySide || bz.squadId === sq.id) {
     btn.disabled = true;
     btn.classList.add("won");
     btn.innerHTML = `<span>✅ YOU BUZZED FIRST!</span><span style="font-size:0.84rem;font-weight:600;">Give your answer to the Referee now!</span>`;
-    note.textContent = "🏆 Locked for your squad!";
+    if (note) note.textContent = "🏆 Locked for your squad!";
   } else {
     btn.disabled = true;
     btn.classList.add("locked");
     btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(bz.squadName || "Lane " + bz.lockedSide)} buzzed first</span>`;
-    note.textContent = "Wait for the Referee to reset the buzzer for the next question.";
+    if (note) note.textContent = "Wait for the Referee to reset the buzzer for the next question.";
   }
 }
 
@@ -893,12 +945,13 @@ function triggerDeviceBuzzAndChime() {
 
 function enableAndTestBuzz() {
   triggerDeviceBuzzAndChime();
-  document.getElementById("alertStatusText").textContent = "Alerts active! Your phone just buzzed.";
+  setText("alertStatusText", "Alerts active! Your phone just buzzed.");
   showToast("📳 Phone buzz & chime active!");
 }
 
 function acknowledgeCallUp() {
-  document.getElementById("ticketCallBanner").classList.remove("visible");
+  const banner = $("ticketCallBanner");
+  if (banner) banner.classList.remove("visible");
   showToast("🙌 Good luck in the arena!");
 }
 
@@ -907,7 +960,7 @@ function acknowledgeCallUp() {
    ========================================================================== */
 function renderStandings() {
   const list = Object.values(state.squads || {}).sort((a, b) => (b.total || 0) - (a.total || 0));
-  const tbody = document.getElementById("standingsBody");
+  const tbody = $("standingsBody");
   if (!tbody) return;
   if (!list.length) {
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">No squads registered yet.</td></tr>`;
@@ -937,13 +990,13 @@ function renderStandings() {
    ========================================================================== */
 function openStaffLogin() {
   showScreen("screen-staff-login");
-  setTimeout(() => document.getElementById("staffPinInput").focus(), 60);
+  setTimeout(() => $("staffPinInput")?.focus(), 60);
 }
 
 function selectStaffRole(role, cardEl) {
   selectedStaffRole = role;
   document.querySelectorAll(".role-card").forEach((c) => c.classList.remove("selected"));
-  cardEl.classList.add("selected");
+  if (cardEl) cardEl.classList.add("selected");
 }
 
 function switchStaffStation(role) {
@@ -966,38 +1019,47 @@ function switchStaffStation(role) {
     populateScorekeeperDropdowns();
     showScreen("station-scorekeeper");
   } else if (role === "admin") {
+    isAdminSession = true;
     populateAdminEditor();
+    renderAdminPanel();
     showScreen("station-admin");
   }
+  syncRefClockUI();
 }
 
 async function unlockSelectedStation() {
-  const pin = document.getElementById("staffPinInput").value.trim();
-  const email = document.getElementById("staffEmailInput").value.trim();
+  const pin = ($("staffPinInput")?.value || "").trim();
+  const email = ($("staffEmailInput")?.value || "").trim();
+  const validPins = Array.isArray(window.STAFF_PINS) ? window.STAFF_PINS : ["2026", "1617", "IEEE26"];
 
   if (!pin) {
     showToast("Enter the Staff PIN.");
     return;
   }
 
-  if (auth && email && !STAFF_PINS.includes(pin)) {
+  if (auth && email && !validPins.includes(pin)) {
     try {
-      await signInWithEmailAndPassword(auth, email, pin);
+      await auth.signInWithEmailAndPassword(email, pin);
     } catch (err) {
       showToast("⚠️ Auth error: " + err.message);
       return;
     }
-  } else if (!STAFF_PINS.includes(pin)) {
+  } else if (!validPins.includes(pin)) {
     showToast("❌ Incorrect Staff PIN.");
     return;
   }
 
-  document.getElementById("staffPinInput").value = "";
+  setVal("staffPinInput", "");
+  if (selectedStaffRole === "admin") {
+    isAdminSession = true;
+  }
   switchStaffStation(selectedStaffRole);
 }
 
 function exitStaffStation() {
   activeStaffRole = null;
+  isAdminSession = false;
+  syncAdminHubFab();
   goHome();
 }
 
@@ -1012,17 +1074,13 @@ function updateActiveLanesUI() {
   const labelA = laneA ? `${laneA.id} · ${laneA.name}` : "Empty";
   const labelB = laneB ? `${laneB.id} · ${laneB.name}` : "Empty";
 
-  const qmA = document.getElementById("qmLaneA");
-  const qmB = document.getElementById("qmLaneB");
-  const refA = document.getElementById("refLaneA");
-  const refB = document.getElementById("refLaneB");
-  if (qmA) qmA.textContent = labelA;
-  if (qmB) qmB.textContent = labelB;
-  if (refA) refA.textContent = labelA;
-  if (refB) refB.textContent = labelB;
+  setText("qmLaneA", labelA);
+  setText("qmLaneB", labelB);
+  setText("refLaneA", labelA);
+  setText("refLaneB", labelB);
 
-  const strip = document.getElementById("liveArenaStrip");
-  const stripMatch = document.getElementById("liveStripMatchText");
+  const strip = $("liveArenaStrip");
+  const stripMatch = $("liveStripMatchText");
   if (strip && stripMatch) {
     if (laneA || laneB || state.timer.running) {
       strip.classList.add("visible");
@@ -1032,12 +1090,12 @@ function updateActiveLanesUI() {
     }
   }
 
-  const cardA = document.getElementById("qmLaneACard");
-  const cardB = document.getElementById("qmLaneBCard");
-  const subA = document.getElementById("qmLaneASub");
-  const subB = document.getElementById("qmLaneBSub");
-  const actA = document.getElementById("qmLaneAActions");
-  const actB = document.getElementById("qmLaneBActions");
+  const cardA = $("qmLaneACard");
+  const cardB = $("qmLaneBCard");
+  const subA = $("qmLaneASub");
+  const subB = $("qmLaneBSub");
+  const actA = $("qmLaneAActions");
+  const actB = $("qmLaneBActions");
 
   if (cardA && subA && actA) {
     if (laneA) {
@@ -1093,7 +1151,7 @@ async function assignSquadToLane(id, targetLane) {
     existing.status = "Waiting";
     existing.lane = "";
     if (db) {
-      await update(ref(db, "squads/" + existing.id), { status: "Waiting", lane: "" });
+      await db.ref("squads/" + existing.id).update({ status: "Waiting", lane: "" });
     }
   }
 
@@ -1107,7 +1165,7 @@ async function assignSquadToLane(id, targetLane) {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "squads/" + id), patch);
+    await db.ref("squads/" + id).update(patch);
   }
   showToast(`📳 Buzz sent to ${sq.name} (${targetLane})!`);
 }
@@ -1133,13 +1191,13 @@ async function swapOrMoveActiveLane(id, newLane) {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "squads/" + sq.id), {
+    await db.ref("squads/" + sq.id).update({
       lane: sq.lane,
       lastLane: sq.lastLane,
       callNonce: sq.callNonce
     });
     if (otherSq) {
-      await update(ref(db, "squads/" + otherSq.id), {
+      await db.ref("squads/" + otherSq.id).update({
         lane: otherSq.lane,
         lastLane: otherSq.lastLane,
         callNonce: otherSq.callNonce
@@ -1159,7 +1217,7 @@ async function returnLaneSquadToQueue(id) {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "squads/" + id), patch);
+    await db.ref("squads/" + id).update(patch);
   }
   showToast(`↩ Returned ${sq.name} to the waiting queue.`);
 }
@@ -1176,7 +1234,7 @@ async function finishLaneSquad(id, laneName) {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "squads/" + id), patch);
+    await db.ref("squads/" + id).update(patch);
   }
   showToast(`✅ ${sq.name} finished & sent to Scorekeepers!`);
 }
@@ -1188,7 +1246,7 @@ async function rebuzzLaneSquad(id) {
   sq.callNonce = nextNonce;
   saveLocalState();
   if (db) {
-    await update(ref(db, "squads/" + id), { callNonce: nextNonce });
+    await db.ref("squads/" + id).update({ callNonce: nextNonce });
   }
   showToast(`📳 Re-buzzed ${sq.name} (${sq.lane})!`);
 }
@@ -1201,7 +1259,7 @@ async function deleteSquadFromQueue(id) {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await remove(ref(db, "squads/" + id));
+    await db.ref("squads/" + id).remove();
   }
   showToast(`🗑️ Removed ${sq.name}.`);
 }
@@ -1218,9 +1276,9 @@ async function runManualAutoPair() {
 }
 
 function renderQueueMarshalList() {
-  const container = document.getElementById("qmSquadList");
+  const container = $("qmSquadList");
   if (!container) return;
-  const query = (document.getElementById("qmSearchInput")?.value || "").trim().toLowerCase();
+  const query = ($("qmSearchInput")?.value || "").trim().toLowerCase();
 
   const allSquads = Object.values(state.squads || {});
   const playingCount = allSquads.filter((s) => s.status === "Playing").length;
@@ -1235,14 +1293,16 @@ function renderQueueMarshalList() {
         !query ||
         s.name.toLowerCase().includes(query) ||
         s.id.toLowerCase().includes(query) ||
-        s.captain.toLowerCase().includes(query)
+        s.captain.toLowerCase().includes(query) ||
+        (s.captainId && s.captainId.toLowerCase().includes(query)) ||
+        (s.phone && s.phone.includes(query))
     )
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
-  const statsEl = document.getElementById("qmQueueStats");
-  if (statsEl) {
-    statsEl.textContent = `Waiting in Queue: ${waitingSquads.length} · In Active Lanes: ${playingCount} · Finished/Scored (Removed): ${completedCount}`;
-  }
+  setText(
+    "qmQueueStats",
+    `Waiting in Queue: ${waitingSquads.length} · In Active Lanes: ${playingCount} · Finished/Scored: ${completedCount}`
+  );
 
   if (!waitingSquads.length) {
     container.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads waiting in queue right now.</div>`;
@@ -1267,7 +1327,9 @@ function renderQueueMarshalList() {
               </span>
             </div>
             <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
-              Capt. ${escapeHtml(s.captain)} · ${escapeHtml(s.phone || "")}${
+              Capt. ${escapeHtml(s.captain)}${
+                s.captainId ? " (" + escapeHtml(s.captainId) + ")" : ""
+              } · ${escapeHtml(s.phone || "")}${
                 s.members ? " · Team: " + escapeHtml(s.members) : ""
               }
             </div>
@@ -1299,7 +1361,7 @@ async function toggleOnDeckState(id) {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "squads/" + id), patch);
+    await db.ref("squads/" + id).update(patch);
   }
   showToast(
     nextStatus === "OnDeck" ? `⏳ ${sq.name} called On Deck!` : `Returned ${sq.name} to Waiting.`
@@ -1307,7 +1369,7 @@ async function toggleOnDeckState(id) {
 }
 
 /* ==========================================================================
-   10. ZONE 1 LIVE BUZZER + QUESTIONS & ANSWERS
+   10. ZONE 1 LIVE BUZZER (RESTRICTED TO ACTIVE LANES & ON DECK) + Q&A
    ========================================================================== */
 function handleZone1BuzzerSideEffect() {
   const bz = state.zone1.buzzer || {};
@@ -1331,7 +1393,7 @@ async function commitZone1Buzz(side, squadId, squadName) {
 
   if (db) {
     let won = false;
-    await runTransaction(ref(db, "zone1/buzzer"), (curr) => {
+    await db.ref("zone1/buzzer").transaction((curr) => {
       if (curr && curr.lockedSide) return;
       won = true;
       return buzzPayload;
@@ -1348,42 +1410,98 @@ async function commitZone1Buzz(side, squadId, squadName) {
 
 async function triggerZone1BuzzFromTicket() {
   const sq = mySquadId ? state.squads[mySquadId] : null;
-  if (!sq || sq.status !== "Playing") return;
+  if (!sq || (sq.status !== "Playing" && sq.status !== "OnDeck")) {
+    showToast("🔒 Buzzer is restricted to squads On Deck or Playing in Lane A/B.");
+    return;
+  }
   const side = sq.lane === "Lane B" ? "B" : "A";
   const ok = await commitZone1Buzz(side, sq.id, sq.name);
   if (ok && navigator.vibrate) navigator.vibrate([250, 80, 250]);
 }
 
 async function triggerZone1BuzzFromPad() {
-  const laneName = document.getElementById("padLaneSelect").value;
+  const sel = $("padLaneSelect");
+  if (!sel) return;
+  const laneName = sel.value;
   const side = laneName === "Lane B" ? "B" : "A";
-  const activeSq = Object.values(state.squads || {}).find(
-    (s) => s.status === "Playing" && s.lane === laneName
-  );
-  const ok = await commitZone1Buzz(
-    side,
-    activeSq ? activeSq.id : "",
-    activeSq ? activeSq.name : laneName
-  );
+  const squads = Object.values(state.squads || {});
+  const activeSq =
+    squads.find((s) => s.status === "Playing" && s.lane === laneName) ||
+    squads.find((s) => s.status === "OnDeck");
+
+  if (!activeSq) {
+    showToast("🔒 Buzzer locked until a squad is On Deck or assigned to Lane A / Lane B.");
+    return;
+  }
+
+  const ok = await commitZone1Buzz(side, activeSq.id, activeSq.name);
   if (ok && navigator.vibrate) navigator.vibrate([250, 80, 250]);
 }
 
+function selectPadLane(laneName) {
+  const sel = $("padLaneSelect");
+  if (sel) sel.value = laneName;
+  renderBuzzerPadUI();
+}
+
 function renderBuzzerPadUI() {
-  const sel = document.getElementById("padLaneSelect");
-  const lbl = document.getElementById("padSquadLabel");
-  const btn = document.getElementById("padBigBuzzerBtn");
-  const info = document.getElementById("padLockInfo");
+  const sel = $("padLaneSelect");
+  const lbl = $("padSquadLabel");
+  const btn = $("padBigBuzzerBtn");
+  const info = $("padLockInfo");
+  const gateBox = $("padAccessGate");
+  const padActiveArea = $("padActiveArea");
+  const matchListEl = $("padMatchChoices");
   if (!sel || !btn) return;
+
+  const squads = Object.values(state.squads || {});
+  const eligibleSquads = squads.filter(
+    (s) => s.status === "Playing" || s.status === "OnDeck"
+  );
+
+  if (matchListEl) {
+    if (eligibleSquads.length) {
+      matchListEl.innerHTML = eligibleSquads
+        .map(
+          (s) => `
+          <button type="button" class="match-choice-item" onclick="selectPadLane('${
+            s.lane === "Lane B" ? "Lane B" : "Lane A"
+          }')">
+            <div>
+              <strong>${escapeHtml(s.id)} · ${escapeHtml(s.name)}</strong>
+              <div style="font-size:0.78rem;color:var(--text-secondary);">Capt. ${escapeHtml(s.captain)}</div>
+            </div>
+            <span style="font-weight:800;font-size:0.8rem;color:var(--ieee-blue);">${escapeHtml(
+              s.lane || "On Deck"
+            )}</span>
+          </button>
+        `
+        )
+        .join("");
+    } else {
+      matchListEl.innerHTML = "";
+    }
+  }
+
+  if (!eligibleSquads.length) {
+    if (gateBox) gateBox.style.display = "block";
+    if (padActiveArea) padActiveArea.style.display = "none";
+    return;
+  }
+
+  if (gateBox) gateBox.style.display = "none";
+  if (padActiveArea) padActiveArea.style.display = "block";
 
   const laneName = sel.value;
   const side = laneName === "Lane B" ? "B" : "A";
-  const activeSq = Object.values(state.squads || {}).find(
-    (s) => s.status === "Playing" && s.lane === laneName
-  );
+  const activeSq =
+    squads.find((s) => s.status === "Playing" && s.lane === laneName) ||
+    squads.find((s) => s.status === "OnDeck");
+
   if (lbl) {
     lbl.textContent = activeSq
-      ? `${laneName}: ${activeSq.id} · ${activeSq.name}`
-      : `${laneName} (Ready)`;
+      ? `${laneName}: ${activeSq.id} · ${activeSq.name} (${activeSq.status})`
+      : `${laneName} (Standby)`;
   }
 
   const bz = state.zone1.buzzer || {};
@@ -1423,7 +1541,7 @@ async function resetZone1Buzzer() {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await set(ref(db, "zone1/buzzer"), emptyBuzz);
+    await db.ref("zone1/buzzer").set(emptyBuzz);
   }
   showToast("🔓 Zone 1 Buzzer reset & open!");
 }
@@ -1442,7 +1560,7 @@ async function stepZ1Question(delta, alsoResetBuzzer = false) {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "zone1"), {
+    await db.ref("zone1").update({
       currentQIndex: nextIdx,
       revealed: true,
       ...(alsoResetBuzzer ? { buzzer: state.zone1.buzzer } : {})
@@ -1456,43 +1574,45 @@ async function toggleZ1QuestionReveal() {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await set(ref(db, "zone1/revealed"), nextRev);
+    await db.ref("zone1/revealed").set(nextRev);
   }
 }
 
 function renderZone1RefereePanel() {
-  const bzBar = document.getElementById("refBuzzerBar");
-  const bzText = document.getElementById("refBuzzerText");
-  const qBadge = document.getElementById("refQBadge");
-  const qBody = document.getElementById("refQBody");
-  const qHidden = document.getElementById("refHiddenNotice");
-  const qText = document.getElementById("refQuestionText");
-  const aBox = document.getElementById("refAnswerBox");
+  const bzBar = $("refBuzzerBar");
+  const bzText = $("refBuzzerText");
+  const qBadge = $("refQBadge");
+  const qBody = $("refQBody");
+  const qHidden = $("refHiddenNotice");
+  const qText = $("refQuestionText");
+  const aBox = $("refAnswerBox");
   if (!bzBar || !qText) return;
 
   const bz = state.zone1.buzzer || {};
   if (bz.lockedSide) {
     bzBar.classList.add("locked");
-    bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
+    if (bzText) {
+      bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
+    }
   } else {
     bzBar.classList.remove("locked");
-    bzText.textContent = "🟢 Buzzer Open — Waiting for players...";
+    if (bzText) bzText.textContent = "🟢 Buzzer Open — Waiting for players...";
   }
 
   const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
   const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
   const item = list[idx] || { q: "No questions loaded", a: "—" };
 
-  qBadge.textContent = `Question ${idx + 1} / ${list.length}`;
+  if (qBadge) qBadge.textContent = `Question ${idx + 1} / ${list.length}`;
   qText.textContent = item.q;
-  aBox.textContent = `✅ Answer: ${item.a}`;
+  if (aBox) aBox.textContent = `✅ Answer: ${item.a}`;
 
   if (state.zone1.revealed !== false) {
-    qBody.style.display = "block";
-    qHidden.style.display = "none";
+    if (qBody) qBody.style.display = "block";
+    if (qHidden) qHidden.style.display = "none";
   } else {
-    qBody.style.display = "none";
-    qHidden.style.display = "block";
+    if (qBody) qBody.style.display = "none";
+    if (qHidden) qHidden.style.display = "block";
   }
 }
 
@@ -1500,38 +1620,42 @@ function renderZone1RefereePanel() {
    10B. STATION C1: ZONE 1 FAST LIVE SCOREKEEPER
    ========================================================================== */
 function renderZone1LiveStation() {
-  const bzBar = document.getElementById("z1SkBuzzerBar");
-  const bzText = document.getElementById("z1SkBuzzerText");
-  const qBadge = document.getElementById("z1SkQBadge");
-  const qText = document.getElementById("z1SkQuestionText");
-  const aBox = document.getElementById("z1SkAnswerBox");
-  const selA = document.getElementById("z1SelectA");
-  const selB = document.getElementById("z1SelectB");
+  const bzBar = $("z1SkBuzzerBar");
+  const bzText = $("z1SkBuzzerText");
+  const qBadge = $("z1SkQBadge");
+  const qText = $("z1SkQuestionText");
+  const aBox = $("z1SkAnswerBox");
+  const selA = $("z1SelectA");
+  const selB = $("z1SelectB");
   if (!selA || !selB) return;
 
   const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
   const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
   const item = list[idx] || { q: "No questions loaded", a: "—" };
-  qBadge.textContent = `Question ${idx + 1} / ${list.length}${
-    state.zone1.revealed === false ? " (Hidden on Ref)" : ""
-  }`;
-  qText.textContent = item.q;
-  aBox.textContent = `✅ Answer: ${item.a}`;
+  if (qBadge) {
+    qBadge.textContent = `Question ${idx + 1} / ${list.length}${
+      state.zone1.revealed === false ? " (Hidden on Ref)" : ""
+    }`;
+  }
+  if (qText) qText.textContent = item.q;
+  if (aBox) aBox.textContent = `✅ Answer: ${item.a}`;
 
   const bz = state.zone1.buzzer || {};
-  const panelA = document.getElementById("z1PanelA");
-  const panelB = document.getElementById("z1PanelB");
-  panelA.classList.remove("buzzed-winner");
-  panelB.classList.remove("buzzed-winner");
+  const panelA = $("z1PanelA");
+  const panelB = $("z1PanelB");
+  if (panelA) panelA.classList.remove("buzzed-winner");
+  if (panelB) panelB.classList.remove("buzzed-winner");
 
-  if (bz.lockedSide) {
-    bzBar.classList.add("locked");
-    bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
-    if (bz.lockedSide === "A") panelA.classList.add("buzzed-winner");
-    if (bz.lockedSide === "B") panelB.classList.add("buzzed-winner");
-  } else {
-    bzBar.classList.remove("locked");
-    bzText.textContent = "🟢 Buzzer Open — Ready for next buzz";
+  if (bzBar && bzText) {
+    if (bz.lockedSide) {
+      bzBar.classList.add("locked");
+      bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
+      if (bz.lockedSide === "A" && panelA) panelA.classList.add("buzzed-winner");
+      if (bz.lockedSide === "B" && panelB) panelB.classList.add("buzzed-winner");
+    } else {
+      bzBar.classList.remove("locked");
+      bzText.textContent = "🟢 Buzzer Open — Ready for next buzz";
+    }
   }
 
   const eligible = Object.values(state.squads || {}).filter((s) => s.status !== "Scored");
@@ -1570,14 +1694,14 @@ function syncZ1PanelCounts(side, squadId) {
   const st = raw.z1Steal || 0;
   const pts = c * 15 - w * 5 + st * 10;
 
-  document.getElementById(`z1Cnt${side}Correct`).textContent = c;
-  document.getElementById(`z1Cnt${side}Wrong`).textContent = w;
-  document.getElementById(`z1Cnt${side}Steal`).textContent = st;
-  document.getElementById(`z1LivePts${side}`).textContent = `${pts} pts`;
+  setText(`z1Cnt${side}Correct`, c);
+  setText(`z1Cnt${side}Wrong`, w);
+  setText(`z1Cnt${side}Steal`, st);
+  setText(`z1LivePts${side}`, `${pts} pts`);
 }
 
 async function applyZone1Tap(side, field, delta, advanceQuestion) {
-  const squadId = document.getElementById(`z1Select${side}`).value;
+  const squadId = $(`z1Select${side}`)?.value;
   const sq = squadId ? state.squads[squadId] : null;
   if (!sq) {
     showToast(`⚠️ Select a squad for Lane ${side} first.`);
@@ -1596,7 +1720,7 @@ async function applyZone1Tap(side, field, delta, advanceQuestion) {
 
   saveLocalState();
   if (db) {
-    await update(ref(db, "squads/" + sq.id), {
+    await db.ref("squads/" + sq.id).update({
       z1: sq.z1,
       total: sq.total,
       rawInputs: sq.rawInputs
@@ -1612,7 +1736,7 @@ async function applyZone1Tap(side, field, delta, advanceQuestion) {
 }
 
 /* ==========================================================================
-   11. STATION B: REFEREE / MC TIMER ZONE
+   11. REFEREE TIMER CONTROL + VIEW-ONLY LIVE TIMER ACROSS ALL STATIONS
    ========================================================================== */
 function getNowMs() {
   return Date.now() + serverTimeOffset;
@@ -1633,10 +1757,10 @@ function formatTime(sec) {
 function syncRefClockUI() {
   const rem = getRemainingSeconds();
   const str = formatTime(rem);
-  const mainClock = document.getElementById("refClockDisplay");
-  const stageClock = document.getElementById("stageClockHuge");
-  const stripClock = document.getElementById("liveStripClock");
-  const statusLbl = document.getElementById("refStatusLabel");
+  const mainClock = $("refClockDisplay");
+  const stageClock = $("stageClockHuge");
+  const stripClock = $("liveStripClock");
+  const statusLbl = $("refStatusLabel");
 
   if (mainClock) {
     mainClock.textContent = str;
@@ -1648,13 +1772,29 @@ function syncRefClockUI() {
   if (stripClock) stripClock.textContent = str;
   if (statusLbl) statusLbl.textContent = state.timer.running ? "🔴 RUNNING" : "⏸ PAUSED / READY";
 
+  // Sync View-Only Arena Timer Bars across Queue, Zone 1, Scorekeeper & Admin stations
+  document.querySelectorAll(".staff-timer-readout").forEach((el) => {
+    el.textContent = str;
+  });
+  document.querySelectorAll(".staff-timer-state").forEach((el) => {
+    el.textContent = state.timer.running ? "🔴 LIVE RUNNING (View-Only)" : "⏸ PAUSED / READY (View-Only)";
+  });
+  document.querySelectorAll(".staff-live-timer-bar").forEach((bar) => {
+    bar.classList.remove("running", "warning", "danger");
+    if (state.timer.running) {
+      if (rem <= 10 && rem > 0) bar.classList.add("danger");
+      else if (rem <= 30 && rem > 0) bar.classList.add("warning");
+      else bar.classList.add("running");
+    }
+  });
+
   if (state.timer.running && rem === 0) {
     state.timer.running = false;
     state.timer.remainingSec = 0;
     playChime(440, 0.6);
     saveLocalState();
     if (db && activeStaffRole === "referee") {
-      update(ref(db, "timer"), { running: false, remainingSec: 0 });
+      db.ref("timer").update({ running: false, remainingSec: 0 });
     }
   }
 }
@@ -1666,7 +1806,7 @@ async function updateTimerState(patch) {
   syncRefClockUI();
   saveLocalState();
   if (db) {
-    await set(ref(db, "timer"), state.timer);
+    await db.ref("timer").set(state.timer);
   }
 }
 
@@ -1691,11 +1831,11 @@ function resetRefTimer() {
 }
 
 function openStageClock() {
-  document.getElementById("stageOverlay").classList.add("open");
+  $("stageOverlay")?.classList.add("open");
 }
 
 function closeStageClock() {
-  document.getElementById("stageOverlay").classList.remove("open");
+  $("stageOverlay")?.classList.remove("open");
 }
 
 async function finishActiveMatch() {
@@ -1711,7 +1851,7 @@ async function finishActiveMatch() {
     s.lastLane = prevLane;
     s.lane = "";
     if (db) {
-      await update(ref(db, "squads/" + s.id), {
+      await db.ref("squads/" + s.id).update({
         status: "Finished",
         lane: "",
         lastLane: prevLane
@@ -1728,46 +1868,40 @@ async function finishActiveMatch() {
    ========================================================================== */
 function toggleScorekeeperMode(forceOldMode) {
   skEditOldMode = typeof forceOldMode === "boolean" ? forceOldMode : !skEditOldMode;
-  const dualWrap = document.getElementById("skDualModeWrap");
-  const oldWrap = document.getElementById("skEditOldWrap");
-  const btn = document.getElementById("skToggleModeBtn");
-  const heading = document.getElementById("skModeHeading");
-  const desc = document.getElementById("skModeDesc");
-
-  if (skEditOldMode) {
-    dualWrap.style.display = "none";
-    oldWrap.style.display = "block";
-    btn.textContent = "↩ Back to Unscored Matches";
-    heading.textContent = "Edit an Already-Scored Squad";
-    desc.textContent = "Correction mode: only squads that already have saved scores appear here.";
-  } else {
-    dualWrap.style.display = "block";
-    oldWrap.style.display = "none";
-    btn.textContent = "✏️ Edit an Old Score";
-    heading.textContent = "Finished Squads Awaiting Score";
-    desc.textContent =
-      "Score Lane A and Lane B side-by-side at the same time. Once saved, squads are removed from this list so you never double-score a team.";
-  }
+  setDisplay("skDualModeWrap", skEditOldMode ? "none" : "block");
+  setDisplay("skEditOldWrap", skEditOldMode ? "block" : "none");
+  setText(
+    "skToggleModeBtn",
+    skEditOldMode ? "↩ Back to Unscored Matches" : "✏️ Edit an Old Score"
+  );
+  setText(
+    "skModeHeading",
+    skEditOldMode ? "Edit an Already-Scored Squad" : "Finished Squads Awaiting Score"
+  );
+  setText(
+    "skModeDesc",
+    skEditOldMode
+      ? "Correction mode: only squads that already have saved scores appear here."
+      : "Score Lane A and Lane B side-by-side at the same time. Once saved, squads are removed from this list so you never double-score a team."
+  );
   populateScorekeeperDropdowns();
 }
 
 function populateScorekeeperDropdowns() {
-  const selA = document.getElementById("skSelectA");
-  const selB = document.getElementById("skSelectB");
-  const emptyNotice = document.getElementById("skEmptyNotice");
-  const dualFormWrap = document.getElementById("skDualFormWrap");
+  const selA = $("skSelectA");
+  const selB = $("skSelectB");
   if (!selA || !selB) return;
 
   const unscoredFinished = Object.values(state.squads || {}).filter((s) => s.status === "Finished");
 
   if (!unscoredFinished.length) {
-    emptyNotice.style.display = "block";
-    dualFormWrap.style.display = "none";
+    setDisplay("skEmptyNotice", "block");
+    setDisplay("skDualFormWrap", "none");
     loadedSkSquadA = "";
     loadedSkSquadB = "";
   } else {
-    emptyNotice.style.display = "none";
-    dualFormWrap.style.display = "block";
+    setDisplay("skEmptyNotice", "none");
+    setDisplay("skDualFormWrap", "block");
 
     const prevA = selA.value;
     const prevB = selB.value;
@@ -1805,14 +1939,13 @@ function populateScorekeeperDropdowns() {
     selB.innerHTML = buildOpts(chosenA);
     selB.value = chosenB;
 
-    // Only reload full inputs when squad changes; otherwise preserve typed Z2/Z3 fields and sync Z1 counts
     if (loadedSkSquadA !== chosenA) {
       loadDualSquadIntoCol("A");
     } else if (chosenA && state.squads[chosenA]) {
       const rawA = state.squads[chosenA].rawInputs || {};
-      document.getElementById("skA_Z1Correct").value = rawA.z1Correct || 0;
-      document.getElementById("skA_Z1Wrong").value = rawA.z1Wrong || 0;
-      document.getElementById("skA_Z1Steal").value = rawA.z1Steal || 0;
+      setVal("skA_Z1Correct", rawA.z1Correct || 0);
+      setVal("skA_Z1Wrong", rawA.z1Wrong || 0);
+      setVal("skA_Z1Steal", rawA.z1Steal || 0);
       recalcDualPreview("A");
     }
 
@@ -1820,24 +1953,22 @@ function populateScorekeeperDropdowns() {
       loadDualSquadIntoCol("B");
     } else if (chosenB && state.squads[chosenB]) {
       const rawB = state.squads[chosenB].rawInputs || {};
-      document.getElementById("skB_Z1Correct").value = rawB.z1Correct || 0;
-      document.getElementById("skB_Z1Wrong").value = rawB.z1Wrong || 0;
-      document.getElementById("skB_Z1Steal").value = rawB.z1Steal || 0;
+      setVal("skB_Z1Correct", rawB.z1Correct || 0);
+      setVal("skB_Z1Wrong", rawB.z1Wrong || 0);
+      setVal("skB_Z1Steal", rawB.z1Steal || 0);
       recalcDualPreview("B");
     }
   }
 
-  const oldSel = document.getElementById("skOldSelect");
-  const noScoredNotice = document.getElementById("skNoScoredNotice");
-  const oldForm = document.getElementById("skEditOldForm");
-  if (oldSel && noScoredNotice && oldForm) {
+  const oldSel = $("skOldSelect");
+  if (oldSel) {
     const scoredSquads = Object.values(state.squads || {}).filter((s) => s.status === "Scored");
     if (!scoredSquads.length) {
-      noScoredNotice.style.display = "block";
-      oldForm.style.display = "none";
+      setDisplay("skNoScoredNotice", "block");
+      setDisplay("skEditOldForm", "none");
     } else {
-      noScoredNotice.style.display = "none";
-      oldForm.style.display = "block";
+      setDisplay("skNoScoredNotice", "none");
+      setDisplay("skEditOldForm", "block");
       const prevOld = oldSel.value;
       oldSel.innerHTML = scoredSquads
         .map(
@@ -1854,30 +1985,32 @@ function populateScorekeeperDropdowns() {
 }
 
 function loadDualSquadIntoCol(side) {
-  const sel = document.getElementById(`skSelect${side}`);
-  const fieldsWrap = document.getElementById(`skColFields${side}`);
+  const sel = $(`skSelect${side}`);
+  const fieldsWrap = $(`skColFields${side}`);
   if (!sel || !fieldsWrap) return;
 
   if (side === "A") {
     loadedSkSquadA = sel.value;
-    const selB = document.getElementById("skSelectB");
+    const selB = $("skSelectB");
     const unscoredFinished = Object.values(state.squads || {}).filter(
       (s) => s.status === "Finished"
     );
-    const prevB = selB.value;
-    selB.innerHTML =
-      `<option value="">— None / Empty Lane —</option>` +
-      unscoredFinished
-        .filter((s) => !sel.value || s.id !== sel.value)
-        .map(
-          (s) =>
-            `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)}${
-              s.lastLane ? " (" + s.lastLane + ")" : ""
-            }</option>`
-        )
-        .join("");
-    if (prevB && prevB !== sel.value && unscoredFinished.some((s) => s.id === prevB)) {
-      selB.value = prevB;
+    const prevB = selB ? selB.value : "";
+    if (selB) {
+      selB.innerHTML =
+        `<option value="">— None / Empty Lane —</option>` +
+        unscoredFinished
+          .filter((s) => !sel.value || s.id !== sel.value)
+          .map(
+            (s) =>
+              `<option value="${s.id}">${s.id} · ${escapeHtml(s.name)}${
+                s.lastLane ? " (" + s.lastLane + ")" : ""
+              }</option>`
+          )
+          .join("");
+      if (prevB && prevB !== sel.value && unscoredFinished.some((s) => s.id === prevB)) {
+        selB.value = prevB;
+      }
     }
   } else {
     loadedSkSquadB = sel.value;
@@ -1894,27 +2027,32 @@ function loadDualSquadIntoCol(side) {
   fieldsWrap.style.pointerEvents = "auto";
 
   const raw = sq.rawInputs || {};
-  document.getElementById(`sk${side}_Z1Correct`).value = raw.z1Correct || 0;
-  document.getElementById(`sk${side}_Z1Wrong`).value = raw.z1Wrong || 0;
-  document.getElementById(`sk${side}_Z1Steal`).value = raw.z1Steal || 0;
-  document.getElementById(`sk${side}_Z2Sec`).value = raw.z2Sec || 0;
-  document.getElementById(`sk${side}_Z2Faults`).value = raw.z2Faults || 0;
-  document.getElementById(`sk${side}_Z2Done`).checked = raw.z2Done !== false;
-  document.getElementById(`sk${side}_Z2First`).checked = !!raw.z2First;
-  document.getElementById(`sk${side}_Z3Sec`).value = raw.z3Sec || 0;
-  document.getElementById(`sk${side}_Z3Digits`).value = raw.z3Digits || 0;
-  document.getElementById(`sk${side}_Z3Wrong`).value = raw.z3Wrong || 0;
-  document.getElementById(`sk${side}_Z3Unlocked`).checked = !!raw.z3Unlocked;
-  document.getElementById(`sk${side}_Z3First`).checked = !!raw.z3First;
-  document.getElementById(`sk${side}_MatchWin`).value = String(raw.matchWin || 0);
-  document.getElementById(`sk${side}_SunsetZone`).value = raw.sunsetZone || "none";
+  setVal(`sk${side}_Z1Correct`, raw.z1Correct || 0);
+  setVal(`sk${side}_Z1Wrong`, raw.z1Wrong || 0);
+  setVal(`sk${side}_Z1Steal`, raw.z1Steal || 0);
+  setVal(`sk${side}_Z2Sec`, raw.z2Sec || 0);
+  setVal(`sk${side}_Z2Faults`, raw.z2Faults || 0);
+  const z2DoneEl = $(`sk${side}_Z2Done`);
+  const z2FirstEl = $(`sk${side}_Z2First`);
+  if (z2DoneEl) z2DoneEl.checked = raw.z2Done !== false;
+  if (z2FirstEl) z2FirstEl.checked = !!raw.z2First;
+
+  setVal(`sk${side}_Z3Sec`, raw.z3Sec || 0);
+  setVal(`sk${side}_Z3Digits`, raw.z3Digits || 0);
+  setVal(`sk${side}_Z3Wrong`, raw.z3Wrong || 0);
+  const z3UnlEl = $(`sk${side}_Z3Unlocked`);
+  const z3FirstEl = $(`sk${side}_Z3First`);
+  if (z3UnlEl) z3UnlEl.checked = !!raw.z3Unlocked;
+  if (z3FirstEl) z3FirstEl.checked = !!raw.z3First;
+
+  setVal(`sk${side}_MatchWin`, String(raw.matchWin || 0));
   recalcDualPreview(side);
 }
 
 function handleMutualExclusiveCheck(side, key) {
   const other = side === "A" ? "B" : "A";
-  const meEl = document.getElementById(`sk${side}_${key}`);
-  const otherEl = document.getElementById(`sk${other}_${key}`);
+  const meEl = $(`sk${side}_${key}`);
+  const otherEl = $(`sk${other}_${key}`);
   if (meEl && meEl.checked && otherEl && otherEl.checked) {
     otherEl.checked = false;
     recalcDualPreview(other);
@@ -1924,8 +2062,8 @@ function handleMutualExclusiveCheck(side, key) {
 
 function handleMutualExclusiveWin(side) {
   const other = side === "A" ? "B" : "A";
-  const meVal = document.getElementById(`sk${side}_MatchWin`).value;
-  const otherEl = document.getElementById(`sk${other}_MatchWin`);
+  const meVal = $(`sk${side}_MatchWin`)?.value;
+  const otherEl = $(`sk${other}_MatchWin`);
   if (meVal === "25" && otherEl && otherEl.value === "25") {
     otherEl.value = "0";
     recalcDualPreview(other);
@@ -1934,41 +2072,38 @@ function handleMutualExclusiveWin(side) {
 }
 
 function readScoreInputsByPrefix(prefix) {
-  const z1Correct = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Correct`).value || "0", 10));
-  const z1Wrong = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Wrong`).value || "0", 10));
-  const z1Steal = Math.max(0, parseInt(document.getElementById(`${prefix}_Z1Steal`).value || "0", 10));
+  const z1Correct = Math.max(0, parseInt($(`${prefix}_Z1Correct`)?.value || "0", 10));
+  const z1Wrong = Math.max(0, parseInt($(`${prefix}_Z1Wrong`)?.value || "0", 10));
+  const z1Steal = Math.max(0, parseInt($(`${prefix}_Z1Steal`)?.value || "0", 10));
 
-  const z2Sec = Math.max(0, parseInt(document.getElementById(`${prefix}_Z2Sec`).value || "0", 10));
-  const z2Faults = Math.max(0, parseInt(document.getElementById(`${prefix}_Z2Faults`).value || "0", 10));
-  const z2Done = document.getElementById(`${prefix}_Z2Done`).checked;
-  const z2First = document.getElementById(`${prefix}_Z2First`).checked;
+  const z2Sec = Math.max(0, parseInt($(`${prefix}_Z2Sec`)?.value || "0", 10));
+  const z2Faults = Math.max(0, parseInt($(`${prefix}_Z2Faults`)?.value || "0", 10));
+  const z2Done = Boolean($(`${prefix}_Z2Done`)?.checked);
+  const z2First = Boolean($(`${prefix}_Z2First`)?.checked);
 
-  const z3Sec = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Sec`).value || "0", 10));
-  const z3Digits = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Digits`).value || "0", 10));
-  const z3Wrong = Math.max(0, parseInt(document.getElementById(`${prefix}_Z3Wrong`).value || "0", 10));
-  const z3Unlocked = document.getElementById(`${prefix}_Z3Unlocked`).checked;
-  const z3First = document.getElementById(`${prefix}_Z3First`).checked;
+  const z3Sec = Math.max(0, parseInt($(`${prefix}_Z3Sec`)?.value || "0", 10));
+  const z3Digits = Math.max(0, parseInt($(`${prefix}_Z3Digits`)?.value || "0", 10));
+  const z3Wrong = Math.max(0, parseInt($(`${prefix}_Z3Wrong`)?.value || "0", 10));
+  const z3Unlocked = Boolean($(`${prefix}_Z3Unlocked`)?.checked);
+  const z3First = Boolean($(`${prefix}_Z3First`)?.checked);
 
-  const matchWin = parseInt(document.getElementById(`${prefix}_MatchWin`).value || "0", 10);
-  const sunsetZone = document.getElementById(`${prefix}_SunsetZone`).value;
+  const matchWin = parseInt($(`${prefix}_MatchWin`)?.value || "0", 10);
 
-  let z1 = z1Correct * 15 - z1Wrong * 5 + z1Steal * 10;
+  const z1 = z1Correct * 15 - z1Wrong * 5 + z1Steal * 10;
 
+  // Zone 2: +2s penalty per fault, speed bonus + first-finish bonus
   const z2EffSec = z2Sec + z2Faults * 2;
   const z2SpeedPts = z2Done && z2EffSec > 0 ? Math.max(0, Math.floor((120 - z2EffSec) / 2)) : 0;
-  let z2 = (z2Done ? 60 : 0) + z2SpeedPts + (z2First ? 15 : 0);
+  const z2 = (z2Done ? 60 : 0) + z2SpeedPts + (z2First ? 15 : 0);
 
+  // Zone 3: Code Cracker
   const z3SpeedPts = z3Unlocked && z3Sec > 0 ? Math.max(0, Math.floor((120 - z3Sec) / 2)) : 0;
-  let z3 =
+  const z3 =
     z3Digits * 15 +
     (z3Unlocked ? 15 : 0) -
     z3Wrong * 5 +
     (z3First ? 15 : 0) +
     z3SpeedPts;
-
-  if (sunsetZone === "z1") z1 *= 2;
-  if (sunsetZone === "z2") z2 *= 2;
-  if (sunsetZone === "z3") z3 *= 2;
 
   const bonus = matchWin;
   const total = z1 + z2 + z3 + bonus;
@@ -1992,22 +2127,23 @@ function readScoreInputsByPrefix(prefix) {
       z3Wrong,
       z3Unlocked,
       z3First,
-      matchWin,
-      sunsetZone
+      matchWin
     }
   };
 }
 
 function recalcDualPreview(side) {
   const res = readScoreInputsByPrefix(`sk${side}`);
-  document.getElementById(`sk${side}_Breakdown`).textContent =
-    `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`;
-  document.getElementById(`sk${side}_Total`).textContent = res.total;
+  setText(
+    `sk${side}_Breakdown`,
+    `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`
+  );
+  setText(`sk${side}_Total`, res.total);
 }
 
 async function submitDualCalculatedScores() {
-  const idA = document.getElementById("skSelectA").value;
-  const idB = document.getElementById("skSelectB").value;
+  const idA = $("skSelectA")?.value;
+  const idB = $("skSelectB")?.value;
   const targets = [
     { id: idA, prefix: "skA" },
     { id: idB, prefix: "skB" }
@@ -2034,7 +2170,7 @@ async function submitDualCalculatedScores() {
     Object.assign(sq, patch);
     savedSummaries.push(`${sq.name} (${calc.total} pts)`);
     if (db) {
-      await update(ref(db, "squads/" + sq.id), patch);
+      await db.ref("squads/" + sq.id).update(patch);
     }
   }
 
@@ -2046,36 +2182,43 @@ async function submitDualCalculatedScores() {
 }
 
 function loadOldSquadIntoEditor() {
-  const id = document.getElementById("skOldSelect").value;
+  const id = $("skOldSelect")?.value;
   const sq = id ? state.squads[id] : null;
   if (!sq) return;
   const raw = sq.rawInputs || {};
-  document.getElementById("skOld_Z1Correct").value = raw.z1Correct || 0;
-  document.getElementById("skOld_Z1Wrong").value = raw.z1Wrong || 0;
-  document.getElementById("skOld_Z1Steal").value = raw.z1Steal || 0;
-  document.getElementById("skOld_Z2Sec").value = raw.z2Sec || 0;
-  document.getElementById("skOld_Z2Faults").value = raw.z2Faults || 0;
-  document.getElementById("skOld_Z2Done").checked = raw.z2Done !== false;
-  document.getElementById("skOld_Z2First").checked = !!raw.z2First;
-  document.getElementById("skOld_Z3Sec").value = raw.z3Sec || 0;
-  document.getElementById("skOld_Z3Digits").value = raw.z3Digits || 0;
-  document.getElementById("skOld_Z3Wrong").value = raw.z3Wrong || 0;
-  document.getElementById("skOld_Z3Unlocked").checked = !!raw.z3Unlocked;
-  document.getElementById("skOld_Z3First").checked = !!raw.z3First;
-  document.getElementById("skOld_MatchWin").value = String(raw.matchWin || 0);
-  document.getElementById("skOld_SunsetZone").value = raw.sunsetZone || "none";
+  setVal("skOld_Z1Correct", raw.z1Correct || 0);
+  setVal("skOld_Z1Wrong", raw.z1Wrong || 0);
+  setVal("skOld_Z1Steal", raw.z1Steal || 0);
+  setVal("skOld_Z2Sec", raw.z2Sec || 0);
+  setVal("skOld_Z2Faults", raw.z2Faults || 0);
+  const z2DoneEl = $("skOld_Z2Done");
+  const z2FirstEl = $("skOld_Z2First");
+  if (z2DoneEl) z2DoneEl.checked = raw.z2Done !== false;
+  if (z2FirstEl) z2FirstEl.checked = !!raw.z2First;
+
+  setVal("skOld_Z3Sec", raw.z3Sec || 0);
+  setVal("skOld_Z3Digits", raw.z3Digits || 0);
+  setVal("skOld_Z3Wrong", raw.z3Wrong || 0);
+  const z3UnlEl = $("skOld_Z3Unlocked");
+  const z3FirstEl = $("skOld_Z3First");
+  if (z3UnlEl) z3UnlEl.checked = !!raw.z3Unlocked;
+  if (z3FirstEl) z3FirstEl.checked = !!raw.z3First;
+
+  setVal("skOld_MatchWin", String(raw.matchWin || 0));
   recalcOldPreview();
 }
 
 function recalcOldPreview() {
   const res = readScoreInputsByPrefix("skOld");
-  document.getElementById("skOld_Breakdown").textContent =
-    `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`;
-  document.getElementById("skOld_Total").textContent = res.total;
+  setText(
+    "skOld_Breakdown",
+    `Z1: ${res.z1} · Z2: ${res.z2} · Z3: ${res.z3} · Bonus: ${res.bonus}`
+  );
+  setText("skOld_Total", res.total);
 }
 
 async function submitEditedOldScore() {
-  const id = document.getElementById("skOldSelect").value;
+  const id = $("skOldSelect")?.value;
   const sq = id ? state.squads[id] : null;
   if (!sq) return;
 
@@ -2093,19 +2236,117 @@ async function submitEditedOldScore() {
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await update(ref(db, "squads/" + sq.id), patch);
+    await db.ref("squads/" + sq.id).update(patch);
   }
   showToast(`💾 Updated score for ${sq.name}: ${calc.total} pts!`);
   toggleScorekeeperMode(false);
 }
 
 /* ==========================================================================
-   13. ADMIN FIREBASE, DEMO SEED & BACKUP UTILITIES
+   13. ADMIN PANEL (TABS, STATS, ROSTER OVERRIDES, FIREBASE, DEMO & BACKUP)
    ========================================================================== */
+function switchAdminTab(tabName, btnEl) {
+  document.querySelectorAll(".admin-tab").forEach((t) => t.classList.remove("active"));
+  document.querySelectorAll(".admin-pane").forEach((p) => p.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  const pane = $(`adminPane_${tabName}`);
+  if (pane) pane.classList.add("active");
+  renderAdminPanel();
+}
+
+function filterAdminSquads(statusFilter, chipEl) {
+  adminSquadFilter = statusFilter;
+  document.querySelectorAll(".admin-chip").forEach((c) => c.classList.remove("active"));
+  if (chipEl) chipEl.classList.add("active");
+  renderAdminPanel();
+}
+
+function renderAdminPanel() {
+  const all = Object.values(state.squads || {});
+  const waiting = all.filter((s) => s.status === "Waiting" || s.status === "OnDeck");
+  const playing = all.filter((s) => s.status === "Playing");
+  const finished = all.filter((s) => s.status === "Finished");
+  const scored = all.filter((s) => s.status === "Scored");
+
+  setText("adminStatTotal", all.length);
+  setText("adminStatWaiting", waiting.length);
+  setText("adminStatPlaying", playing.length);
+  setText("adminStatFinished", finished.length);
+  setText("adminStatScored", scored.length);
+
+  const listEl = $("adminSquadsList");
+  if (!listEl) return;
+
+  const q = ($("adminSquadSearch")?.value || "").trim().toLowerCase();
+  const filtered = all
+    .filter((s) => {
+      if (adminSquadFilter === "all") return true;
+      if (adminSquadFilter === "waiting") return s.status === "Waiting" || s.status === "OnDeck";
+      if (adminSquadFilter === "playing") return s.status === "Playing";
+      if (adminSquadFilter === "finished") return s.status === "Finished";
+      if (adminSquadFilter === "scored") return s.status === "Scored";
+      return true;
+    })
+    .filter(
+      (s) =>
+        !q ||
+        s.id.toLowerCase().includes(q) ||
+        s.name.toLowerCase().includes(q) ||
+        s.captain.toLowerCase().includes(q) ||
+        (s.captainId && s.captainId.toLowerCase().includes(q)) ||
+        (s.phone && s.phone.includes(q))
+    )
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:18px;">No matching squads.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map((s) => {
+      const badgeCls =
+        s.status === "Playing"
+          ? "playing"
+          : s.status === "OnDeck"
+          ? "ondeck"
+          : s.status === "Waiting"
+          ? "waiting"
+          : "";
+      return `
+        <div class="queue-item">
+          <div>
+            <div style="font-weight:800;color:var(--ieee-blue-dark);">
+              ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
+              <span class="admin-badge ${badgeCls}">${escapeHtml(s.status)}${
+                s.lane ? " · " + escapeHtml(s.lane) : ""
+              }</span>
+              <span class="admin-badge">${s.total || 0} pts</span>
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
+              Capt. ${escapeHtml(s.captain)}${
+                s.captainId ? " (" + escapeHtml(s.captainId) + ")" : ""
+              } · ${escapeHtml(s.phone || "")} · ${escapeHtml(s.size || "Trio")}
+            </div>
+          </div>
+          <div class="admin-actions">
+            <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}', 'Lane A')">Lane A</button>
+            <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}', 'Lane B')">Lane B</button>
+            <button class="btn btn-outline btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">Waiting</button>
+            <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}', '${s.lane || s.lastLane || ""}')">Finish</button>
+            <button class="btn btn-red btn-xs" onclick="deleteSquadFromQueue('${s.id}')">Delete</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 async function saveAdminFirebaseConfig() {
-  const raw = document.getElementById("adminFirebaseJson").value.trim();
+  const raw = ($("adminFirebaseJson")?.value || "").trim();
   try {
     const normalized = raw
+      .replace(/window\.[a-zA-Z0-9_]+\s*=\s*/gi, "")
       .replace(/export\s+const\s+[a-zA-Z0-9_]+\s*=\s*/i, "")
       .replace(/const\s+[a-zA-Z0-9_]+\s*=\s*/i, "")
       .replace(/;$/, "")
@@ -2124,7 +2365,7 @@ async function saveAdminFirebaseConfig() {
 
 async function clearAdminFirebaseConfig() {
   localStorage.removeItem(FB_OVERRIDE_KEY);
-  document.getElementById("adminFirebaseJson").value = "";
+  setVal("adminFirebaseJson", "");
   await initFirebaseConnection();
   showToast("↺ Cleared browser Firebase override.");
 }
@@ -2134,8 +2375,8 @@ async function loadDemoSquads() {
     {
       name: "Volt Vikings",
       captain: "Omar Khaled",
+      captainId: "64-10111",
       phone: "01011112222",
-      day: "Day 1 · Wed Dec 16",
       size: "Trio",
       teammate2: { name: "Nourhan Tarek", phone: "01011112223" },
       teammate3: { name: "Youssef Adel", phone: "01011112224" },
@@ -2144,8 +2385,8 @@ async function loadDemoSquads() {
     {
       name: "Cache Money",
       captain: "Salma Hany",
+      captainId: "64-10222",
       phone: "01033334444",
-      day: "Day 1 · Wed Dec 16",
       size: "Trio",
       teammate2: { name: "Karim Ashraf", phone: "01033334445" },
       teammate3: { name: "Mariam Nabil", phone: "01033334446" },
@@ -2154,8 +2395,8 @@ async function loadDemoSquads() {
     {
       name: "Binary Blizzard",
       captain: "Ziad Mahmoud",
+      captainId: "64-10333",
       phone: "01055556666",
-      day: "Day 1 · Wed Dec 16",
       size: "Trio",
       teammate2: { name: "Farida Sherif", phone: "01055556667" },
       teammate3: { name: "Ali Mostafa", phone: "01055556668" },
@@ -2182,12 +2423,31 @@ async function loadDemoSquads() {
     };
     state.squads[id] = sq;
     if (db) {
-      await set(ref(db, "squads/" + id), sq);
+      await db.ref("squads/" + id).set(sq);
     }
   }
   saveLocalState();
   refreshAllViews();
   showToast("✅ Added 3 sample Trio squads to the queue!");
+}
+
+async function resetAllEventData() {
+  if (!confirm("Clear ALL squads and reset timer/buzzer? This cannot be undone.")) return;
+  state.squads = {};
+  state.timer = { durationSec: 120, remainingSec: 120, running: false, endTime: 0 };
+  state.zone1.currentQIndex = 0;
+  state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await db.ref("squads").remove();
+    await db.ref("timer").set(state.timer);
+    await db.ref("zone1").update({
+      currentQIndex: 0,
+      buzzer: state.zone1.buzzer
+    });
+  }
+  showToast("🧹 Event squads & timer cleared.");
 }
 
 function exportEventBackup() {
@@ -2231,7 +2491,7 @@ function escapeHtml(str) {
 }
 
 function showToast(msg) {
-  const t = document.getElementById("toast");
+  const t = $("toast");
   if (!t) return;
   t.textContent = msg;
   t.classList.add("show");
@@ -2254,6 +2514,7 @@ Object.assign(window, {
   saveTicketRosterUpdate,
   enableAndTestBuzz,
   acknowledgeCallUp,
+  selectPadLane,
   renderBuzzerPadUI,
   triggerZone1BuzzFromPad,
   triggerZone1BuzzFromTicket,
@@ -2293,12 +2554,16 @@ Object.assign(window, {
   loadOldSquadIntoEditor,
   recalcOldPreview,
   submitEditedOldScore,
+  switchAdminTab,
+  filterAdminSquads,
+  renderAdminPanel,
   saveEditableEventInfo,
   saveZone1QuestionBank,
   resetDefaultZone1Questions,
   saveAdminFirebaseConfig,
   clearAdminFirebaseConfig,
   loadDemoSquads,
+  resetAllEventData,
   exportEventBackup
 });
 
