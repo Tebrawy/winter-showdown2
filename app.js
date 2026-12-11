@@ -6,6 +6,7 @@
 const LOCAL_STATE_KEY = "ws_clean_state_v4";
 const FB_OVERRIDE_KEY = "ws_firebase_config";
 const MY_SQUAD_KEY = "ws_my_squad_id";
+const MY_IDENTITY_KEY = "ws_my_identity";
 
 const DEFAULT_EVENT_INFO = {
   title: "WINTER SHOWDOWN",
@@ -59,13 +60,12 @@ let firebaseReady = false;
 let serverTimeOffset = 0;
 let selectedStaffRole = "queue";
 let activeStaffRole = null;
-let isAdminSession = false;
+let isAdminSession = false; // true only while an Admin hub session is active
 let lastAlertedKey = "";
 let lastBuzzHandledAt = 0;
 let skEditOldMode = false;
 let loadedSkSquadA = "";
 let loadedSkSquadB = "";
-let adminSquadFilter = "all";
 let sharedAudioCtx = null;
 
 let state = {
@@ -190,13 +190,76 @@ function toggleTheme() {
   applyTheme(current === "dark" ? "light" : "dark");
 }
 
+/* ---- Firebase connection state ---- */
+let fbRunId = 0;
+let fbRetryTimer = null;
+let fbDetachers = [];
+let fbLastErrorToastAt = 0;
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error((label || "Request") + " timed out — check your connection")), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function waitForConnection(maxMs = 4000) {
+  const started = Date.now();
+  while (db && !firebaseReady && Date.now() - started < maxMs) {
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return !db || firebaseReady;
+}
+
+function fbListen(path, onValue) {
+  const ref = db.ref(path);
+  const handler = ref.on("value", onValue, (err) => onFirebaseReadError(path, err));
+  fbDetachers.push(() => ref.off("value", handler));
+}
+
+function onFirebaseReadError(path, err) {
+  console.warn("Firebase read error on /" + path, err);
+  const denied = /permission/i.test((err && (err.code || err.message)) || "");
+  updateSyncIndicator(false, denied ? "⚠️ Firebase rules are blocking /" + path : "⚠️ Firebase read error");
+  if (Date.now() - fbLastErrorToastAt > 8000) {
+    fbLastErrorToastAt = Date.now();
+    showToast(
+      denied
+        ? "⚠️ Firebase rules are blocking reads — publish database.rules.json in the Firebase console."
+        : "⚠️ Firebase read error: " + ((err && err.message) || err)
+    );
+  }
+}
+
+function fallBackToLocalMode(label, retryMs) {
+  db = null;
+  auth = null;
+  firebaseReady = false;
+  updateSyncIndicator(false, label);
+  if (retryMs) {
+    clearTimeout(fbRetryTimer);
+    fbRetryTimer = setTimeout(initFirebaseConnection, retryMs);
+  }
+}
+
 async function initFirebaseConnection() {
+  const runId = ++fbRunId;
+  clearTimeout(fbRetryTimer);
+  fbDetachers.forEach((off) => {
+    try {
+      off();
+    } catch {}
+  });
+  fbDetachers = [];
+
   const cfg = resolveFirebaseConfig();
-  if (!cfg || typeof window.firebase === "undefined") {
-    firebaseReady = false;
-    db = null;
-    auth = null;
-    updateSyncIndicator(false, "Local Mode (Single Device)");
+  if (!cfg) {
+    fallBackToLocalMode("Local Mode (Single Device)");
+    return;
+  }
+  if (typeof window.firebase === "undefined") {
+    fallBackToLocalMode("Offline — Firebase failed to load (Local Mode)", 8000);
     return;
   }
 
@@ -206,41 +269,49 @@ async function initFirebaseConnection() {
     if (firebase.apps && firebase.apps.length) {
       await Promise.all(firebase.apps.map((app) => app.delete()));
     }
+    if (runId !== fbRunId) return;
     firebase.initializeApp(cfg);
-    auth = firebase.auth();
-    db = firebase.database();
+    const nextAuth = firebase.auth();
+    const nextDb = firebase.database();
 
-    await new Promise((resolve) => {
-      const unsub = auth.onAuthStateChanged(async (user) => {
-        if (!user) {
-          try {
-            await auth.signInAnonymously();
-          } catch (err) {
-            console.warn("Anonymous sign-in note:", err.message);
-            unsub();
-            resolve();
-          }
-        } else {
-          unsub();
-          resolve();
-        }
+    // Wait for the persisted sign-in (if any) before deciding to sign in again.
+    let user = await new Promise((resolve) => {
+      const unsub = nextAuth.onAuthStateChanged((u) => {
+        unsub();
+        resolve(u);
       });
     });
+    if (!user) {
+      try {
+        await nextAuth.signInAnonymously();
+      } catch (err) {
+        console.warn("Anonymous sign-in failed:", err);
+        if (runId !== fbRunId) return;
+        if (err && err.code === "auth/operation-not-allowed") {
+          fallBackToLocalMode("⚠️ Enable Anonymous sign-in in Firebase → Authentication");
+          showToast("⚠️ Firebase: turn ON Anonymous sign-in (Authentication → Sign-in method).");
+        } else {
+          fallBackToLocalMode("Can't reach Firebase — retrying…", 7000);
+        }
+        return;
+      }
+    }
+    if (runId !== fbRunId) return;
 
-    db.ref(".info/serverTimeOffset").on("value", (snap) => {
+    auth = nextAuth;
+    db = nextDb;
+
+    fbListen(".info/serverTimeOffset", (snap) => {
       serverTimeOffset = snap.val() || 0;
     });
 
-    db.ref(".info/connected").on("value", (snap) => {
+    fbListen(".info/connected", (snap) => {
       const connected = Boolean(snap.val());
       firebaseReady = connected;
-      updateSyncIndicator(
-        connected,
-        connected ? "Firebase Live Sync Active" : "Reconnecting to Firebase..."
-      );
+      updateSyncIndicator(connected, connected ? "Firebase Live Sync Active" : "Reconnecting to Firebase...");
     });
 
-    db.ref("eventInfo").on("value", (snap) => {
+    fbListen("eventInfo", (snap) => {
       if (snap.exists()) {
         state.eventInfo = { ...DEFAULT_EVENT_INFO, ...snap.val() };
         saveLocalState();
@@ -250,13 +321,14 @@ async function initFirebaseConnection() {
       }
     });
 
-    db.ref("squads").on("value", (snap) => {
+    fbListen("squads", (snap) => {
       state.squads = snap.val() || {};
+      recoverMergedTicket();
       saveLocalState();
       refreshAllViews();
     });
 
-    db.ref("timer").on("value", (snap) => {
+    fbListen("timer", (snap) => {
       if (snap.exists()) {
         state.timer = { ...state.timer, ...snap.val() };
         saveLocalState();
@@ -266,7 +338,7 @@ async function initFirebaseConnection() {
       }
     });
 
-    db.ref("zone1").on("value", (snap) => {
+    fbListen("zone1", (snap) => {
       if (snap.exists()) {
         const val = snap.val();
         state.zone1 = {
@@ -293,8 +365,7 @@ async function initFirebaseConnection() {
     });
   } catch (err) {
     console.warn("Firebase connection fallback to local mode:", err);
-    firebaseReady = false;
-    updateSyncIndicator(false, "Firebase Error — Local Mode");
+    if (runId === fbRunId) fallBackToLocalMode("Firebase Error — Local Mode (retrying…)", 10000);
   }
 }
 
@@ -416,13 +487,6 @@ function updateMyTicketNav() {
   } else {
     btn.style.display = "none";
   }
-}
-
-function syncAdminHubFab() {
-  const fab = $("adminHubFab");
-  if (!fab) return;
-  const onAdmin = $("station-admin")?.classList.contains("active");
-  fab.classList.toggle("show", Boolean(isAdminSession && !onAdmin));
 }
 
 /* ==========================================================================
@@ -586,80 +650,150 @@ function updateRegRosterFields() {
   }
 }
 
-async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
-  const waiting = Object.values(state.squads || {})
-    .filter((s) => s.status === "Waiting")
+function nextSquadNumber() {
+  const nums = Object.keys(state.squads || {})
+    .map((id) => parseInt(id.replace(/\D/g, ""), 10))
+    .filter((n) => !Number.isNaN(n));
+  return (nums.length ? Math.max(...nums) : 100) + 1;
+}
+
+/**
+ * Creates a squad with a UNIQUE id even when several phones register at the same
+ * moment: each id is claimed with a Firebase transaction that only succeeds if
+ * nobody else has already written that id.
+ */
+async function createSquadRecord(draft) {
+  if (!db) {
+    const id = getNextSquadId();
+    const sq = { ...draft, id, createdAt: Date.now() };
+    state.squads[id] = sq;
+    return sq;
+  }
+
+  if (!(await waitForConnection(4000))) {
+    throw new Error("You're offline — connect to Wi-Fi / data and try again.");
+  }
+
+  let n = nextSquadNumber();
+  for (let attempt = 0; attempt < 30; attempt++, n++) {
+    const id = "WS-" + n;
+    const sq = { ...draft, id, createdAt: getNowMs() };
+    const res = await withTimeout(
+      db.ref("squads/" + id).transaction((cur) => (cur ? undefined : sq)),
+      12000,
+      "Registration"
+    );
+    if (res && res.committed) {
+      state.squads[id] = sq;
+      return sq;
+    }
+  }
+  throw new Error("Could not reserve a squad ID — please try again.");
+}
+
+/** Pure function: merge waiting Duo+Solo and Solo+Solo+Solo into Trios. */
+function computeSquadPairing(squads, preferredId) {
+  const map = JSON.parse(JSON.stringify(squads || {}));
+  const waiting = Object.values(map)
+    .filter((s) => s && s.status === "Waiting")
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
   const duos = waiting.filter((s) => s.size === "Duo");
   const solos = waiting.filter((s) => s.size === "Solo");
   let pairedCount = 0;
-  let redirectTicketId = preferredSquadId;
+  let redirectTicketId = preferredId || "";
 
-  // 1. Pair Duo (2) + Solo (1) -> Trio (3)
   while (duos.length > 0 && solos.length > 0) {
     const duo = duos.shift();
     const solo = solos.shift();
-
     duo.size = "Trio";
     duo.teammate3 = { name: solo.captain, phone: solo.phone || "" };
-    duo.members = [duo.teammate2?.name, solo.captain].filter(Boolean).join(", ");
+    duo.members = [duo.teammate2 && duo.teammate2.name, solo.captain].filter(Boolean).join(", ");
     duo.callNonce = (duo.callNonce || 0) + 1;
-
-    if (redirectTicketId === solo.id) {
-      redirectTicketId = duo.id;
-    }
-    delete state.squads[solo.id];
+    if (redirectTicketId === solo.id) redirectTicketId = duo.id;
+    delete map[solo.id];
     pairedCount += 1;
-
-    if (db) {
-      await db.ref("squads/" + duo.id).update({
-        size: "Trio",
-        teammate3: duo.teammate3,
-        members: duo.members,
-        callNonce: duo.callNonce
-      });
-      await db.ref("squads/" + solo.id).remove();
-    }
   }
 
-  // 2. Pair 3 Solos (1 + 1 + 1) -> Trio (3)
   while (solos.length >= 3) {
     const s1 = solos.shift();
     const s2 = solos.shift();
     const s3 = solos.shift();
-
     s1.size = "Trio";
     s1.teammate2 = { name: s2.captain, phone: s2.phone || "" };
     s1.teammate3 = { name: s3.captain, phone: s3.phone || "" };
     s1.members = [s2.captain, s3.captain].filter(Boolean).join(", ");
     s1.callNonce = (s1.callNonce || 0) + 1;
-
-    if (redirectTicketId === s2.id || redirectTicketId === s3.id) {
-      redirectTicketId = s1.id;
-    }
-    delete state.squads[s2.id];
-    delete state.squads[s3.id];
+    if (redirectTicketId === s2.id || redirectTicketId === s3.id) redirectTicketId = s1.id;
+    delete map[s2.id];
+    delete map[s3.id];
     pairedCount += 1;
-
-    if (db) {
-      await db.ref("squads/" + s1.id).update({
-        size: "Trio",
-        teammate2: s1.teammate2,
-        teammate3: s1.teammate3,
-        members: s1.members,
-        callNonce: s1.callNonce
-      });
-      await db.ref("squads/" + s2.id).remove();
-      await db.ref("squads/" + s3.id).remove();
-    }
   }
 
-  return { pairedCount, redirectTicketId };
+  return { squads: map, pairedCount, redirectTicketId };
 }
+
+/**
+ * Runs the pairing as ONE Firebase transaction on /squads so two phones registering
+ * at the same time can never pair the same squads twice or lose one.
+ */
+async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
+  if (!db) {
+    const r = computeSquadPairing(state.squads, preferredSquadId);
+    if (r.pairedCount > 0) state.squads = r.squads;
+    return { pairedCount: r.pairedCount, redirectTicketId: r.redirectTicketId };
+  }
+
+  let outcome = { pairedCount: 0, redirectTicketId: preferredSquadId };
+  try {
+    await withTimeout(
+      db.ref("squads").transaction((curr) => {
+        if (!curr) return curr;
+        const r = computeSquadPairing(curr, preferredSquadId);
+        outcome = { pairedCount: r.pairedCount, redirectTicketId: r.redirectTicketId };
+        return r.pairedCount > 0 ? r.squads : undefined;
+      }),
+      12000,
+      "Pairing"
+    );
+  } catch (err) {
+    console.warn("Auto-pair skipped:", err);
+    return { pairedCount: 0, redirectTicketId: preferredSquadId };
+  }
+  return outcome;
+}
+
+/** If another phone merged my squad into a Trio, follow it so my ticket keeps working. */
+function recoverMergedTicket() {
+  if (!mySquadId || state.squads[mySquadId] || !Object.keys(state.squads || {}).length) return;
+  let ident = null;
+  try {
+    ident = JSON.parse(localStorage.getItem(MY_IDENTITY_KEY) || "null");
+  } catch {}
+  if (!ident) return;
+  const norm = (v) => String(v || "").replace(/\s+/g, "").toLowerCase();
+  const found = Object.values(state.squads).find((s) =>
+    [s.teammate2, s.teammate3].some(
+      (t) =>
+        t &&
+        ((ident.phone && norm(t.phone) === norm(ident.phone)) ||
+          (ident.captain && norm(t.name) === norm(ident.captain)))
+    )
+  );
+  if (found) {
+    mySquadId = found.id;
+    try {
+      localStorage.setItem(MY_SQUAD_KEY, found.id);
+    } catch {}
+    showToast(`🎉 You were matched into Trio ${found.id}!`);
+  }
+}
+
+let registering = false;
 
 async function handleSquadRegister(e) {
   e.preventDefault();
+  if (registering) return;
   const name = ($("regSquadName")?.value || "").trim();
   const captain = ($("regCaptain")?.value || "").trim();
   const captainId = ($("regCaptainId")?.value || "").trim();
@@ -677,61 +811,68 @@ async function handleSquadRegister(e) {
     return;
   }
 
-  const memberNames = [p2Name, p3Name].filter(Boolean).join(", ");
-  const squadId = getNextSquadId();
+  const form = e.target;
+  const submitBtn = form.querySelector('button[type="submit"]');
+  registering = true;
+  if (submitBtn) submitBtn.disabled = true;
 
-  const squadObj = {
-    id: squadId,
-    name,
-    captain,
-    captainId,
-    phone,
-    size,
-    teammate2: { name: p2Name, phone: p2Phone },
-    teammate3: { name: p3Name, phone: p3Phone },
-    members: memberNames,
-    status: "Waiting",
-    lane: "",
-    lastLane: "",
-    callNonce: 0,
-    z1: 0,
-    z2: 0,
-    z3: 0,
-    bonus: 0,
-    total: 0,
-    rawInputs: {},
-    createdAt: Date.now()
-  };
+  try {
+    const sq = await createSquadRecord({
+      name,
+      captain,
+      captainId,
+      phone,
+      size,
+      teammate2: { name: p2Name, phone: p2Phone },
+      teammate3: { name: p3Name, phone: p3Phone },
+      members: [p2Name, p3Name].filter(Boolean).join(", "),
+      status: "Waiting",
+      lane: "",
+      lastLane: "",
+      callNonce: 0,
+      z1: 0,
+      z2: 0,
+      z3: 0,
+      bonus: 0,
+      total: 0,
+      rawInputs: {}
+    });
 
-  state.squads[squadId] = squadObj;
-  if (db) {
-    await db.ref("squads/" + squadId).set(squadObj);
-  }
-
-  let finalTicketId = squadId;
-  let autoMatched = false;
-  if (size === "Solo" || size === "Duo") {
-    const res = await autoPairWaitingSolosAndDuos(squadId);
-    if (res.pairedCount > 0) {
-      finalTicketId = res.redirectTicketId;
-      autoMatched = true;
+    let finalTicketId = sq.id;
+    let autoMatched = false;
+    if (size === "Solo" || size === "Duo") {
+      const res = await autoPairWaitingSolosAndDuos(sq.id);
+      if (res.pairedCount > 0 && res.redirectTicketId) {
+        finalTicketId = res.redirectTicketId;
+        autoMatched = finalTicketId !== sq.id || res.pairedCount > 0;
+      }
     }
-  }
 
-  saveLocalState();
-  mySquadId = finalTicketId;
-  localStorage.setItem(MY_SQUAD_KEY, finalTicketId);
-  e.target.reset();
-  setVal("regSize", "Trio");
-  updateRegRosterFields();
-  refreshAllViews();
-  showScreen("screen-ticket");
-  showToast(
-    autoMatched
-      ? `🎉 Auto-matched into a 3-player Trio (${finalTicketId})!`
-      : `🎫 Ticket ${finalTicketId} (${size}) created!`
-  );
+    saveLocalState();
+    mySquadId = finalTicketId;
+    try {
+      localStorage.setItem(MY_SQUAD_KEY, finalTicketId);
+      localStorage.setItem(MY_IDENTITY_KEY, JSON.stringify({ captain, phone }));
+    } catch {}
+    form.reset();
+    setVal("regSize", "Trio");
+    updateRegRosterFields();
+    refreshAllViews();
+    showScreen("screen-ticket");
+    showToast(
+      autoMatched
+        ? `🎉 Auto-matched into a 3-player Trio (${finalTicketId})!`
+        : `🎫 Ticket ${finalTicketId} (${size}) created!`
+    );
+  } catch (err) {
+    console.warn("Registration failed:", err);
+    showToast("❌ " + ((err && err.message) || "Could not register — please try again."));
+  } finally {
+    registering = false;
+    if (submitBtn) submitBtn.disabled = false;
+  }
 }
+
 
 function handleSquadLogin(e) {
   e.preventDefault();
@@ -999,7 +1140,48 @@ function selectStaffRole(role, cardEl) {
   if (cardEl) cardEl.classList.add("selected");
 }
 
-function switchStaffStation(role) {
+/* ==========================================================================
+   ADMIN HUB (access to every station) + roles
+   ========================================================================== */
+function syncAdminHubFab() {
+  const fab = $("adminHubFab");
+  if (!fab) return;
+  const cur = document.querySelector(".screen.active");
+  const id = cur ? cur.id : "";
+  const onStation = id.indexOf("station-") === 0 && id !== "station-hub";
+  fab.classList.toggle("show", Boolean(isAdminSession && onStation));
+}
+
+function renderAdminHubStats() {
+  const el = $("hubStats");
+  if (!el) return;
+  const all = Object.values(state.squads || {});
+  const c = (st) => all.filter((s) => s.status === st).length;
+  el.textContent = `${all.length} squads · ${c("Waiting") + c("OnDeck")} in queue · ${c("Playing")} playing · ${c("Finished")} awaiting score · ${c("Scored")} scored`;
+}
+
+function openAdminHub() {
+  isAdminSession = true;
+  activeStaffRole = "superadmin";
+  renderAdminHubStats();
+  showScreen("station-hub");
+}
+
+function adminOpenStation(role) {
+  switchStaffStation(role, true);
+}
+
+function openZone1BuzzerPad() {
+  renderBuzzerPadUI();
+  showScreen("screen-buzzer-pad");
+}
+
+function switchStaffStation(role, fromHub) {
+  if (role === "superadmin") {
+    openAdminHub();
+    return;
+  }
+  isAdminSession = fromHub === true;
   activeStaffRole = role;
   if (role === "queue") {
     renderQueueMarshalList();
@@ -1019,10 +1201,9 @@ function switchStaffStation(role) {
     populateScorekeeperDropdowns();
     showScreen("station-scorekeeper");
   } else if (role === "admin") {
-    isAdminSession = true;
     populateAdminEditor();
-    renderAdminPanel();
     showScreen("station-admin");
+    setAdminTab(adminTab);
   }
   syncRefClockUI();
 }
@@ -1050,11 +1231,23 @@ async function unlockSelectedStation() {
   }
 
   setVal("staffPinInput", "");
-  if (selectedStaffRole === "admin") {
-    isAdminSession = true;
-  }
   switchStaffStation(selectedStaffRole);
 }
+
+/* Show a clear message when Firebase rules reject a write. */
+let lastRulesToastAt = 0;
+window.addEventListener("unhandledrejection", (ev) => {
+  const r = ev.reason;
+  const msg = String((r && (r.code || r.message)) || r || "");
+  if (/permission[_ ]denied/i.test(msg)) {
+    if (typeof ev.preventDefault === "function") ev.preventDefault();
+    if (Date.now() - lastRulesToastAt > 6000) {
+      lastRulesToastAt = Date.now();
+      showToast("⚠️ Firebase rejected that change — publish the latest database.rules.json.");
+    }
+  }
+});
+
 
 function exitStaffStation() {
   activeStaffRole = null;
@@ -1078,6 +1271,9 @@ function updateActiveLanesUI() {
   setText("qmLaneB", labelB);
   setText("refLaneA", labelA);
   setText("refLaneB", labelB);
+  document.querySelectorAll(".staff-timer-lanes").forEach((el) => {
+    el.textContent = `Lane A: ${labelA} · Lane B: ${labelB}`;
+  });
 
   const strip = $("liveArenaStrip");
   const stripMatch = $("liveStripMatchText");
@@ -1375,7 +1571,7 @@ function handleZone1BuzzerSideEffect() {
   const bz = state.zone1.buzzer || {};
   if (bz.lockedSide && bz.buzzedAtMs && bz.buzzedAtMs !== lastBuzzHandledAt) {
     lastBuzzHandledAt = bz.buzzedAtMs;
-    if (activeStaffRole === "referee" || activeStaffRole === "zone1") {
+    if (["referee", "zone1", "admin", "superadmin"].includes(activeStaffRole)) {
       playChime(bz.lockedSide === "A" ? 880 : 660, 0.35);
       showToast(`🔔 BUZZED FIRST: Lane ${bz.lockedSide} (${bz.squadName || "Squad"})!`);
     }
@@ -1793,7 +1989,7 @@ function syncRefClockUI() {
     state.timer.remainingSec = 0;
     playChime(440, 0.6);
     saveLocalState();
-    if (db && activeStaffRole === "referee") {
+    if (db && ["referee", "admin", "superadmin"].includes(activeStaffRole)) {
       db.ref("timer").update({ running: false, remainingSec: 0 });
     }
   }
@@ -2245,102 +2441,465 @@ async function submitEditedOldScore() {
 /* ==========================================================================
    13. ADMIN PANEL (TABS, STATS, ROSTER OVERRIDES, FIREBASE, DEMO & BACKUP)
    ========================================================================== */
-function switchAdminTab(tabName, btnEl) {
-  document.querySelectorAll(".admin-tab").forEach((t) => t.classList.remove("active"));
-  document.querySelectorAll(".admin-pane").forEach((p) => p.classList.remove("active"));
-  if (btnEl) btnEl.classList.add("active");
-  const pane = $(`adminPane_${tabName}`);
-  if (pane) pane.classList.add("active");
+/* ==========================================================================
+   13. ADMIN PANEL (EVENT LEAD): OVERVIEW, QUEUE CONTROL, ARENA, SQUADS, DATA
+   ========================================================================== */
+let adminTab = "overview";
+let adminQueueFilter = "all";
+let adminEditingId = "";
+
+const ADMIN_STATUS_ORDER = { Playing: 0, OnDeck: 1, Waiting: 2, Finished: 3, Scored: 4 };
+
+function setAdminTab(tab) {
+  adminTab = tab;
+  document.querySelectorAll(".admin-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".admin-pane").forEach(p => p.classList.toggle("active", p.id === "adminPane-" + tab));
   renderAdminPanel();
 }
 
-function filterAdminSquads(statusFilter, chipEl) {
-  adminSquadFilter = statusFilter;
-  document.querySelectorAll(".admin-chip").forEach((c) => c.classList.remove("active"));
-  if (chipEl) chipEl.classList.add("active");
-  renderAdminPanel();
+function adminPlayerCount(s) {
+  return s.size === "Solo" ? 1 : (s.size === "Duo" ? 2 : 3);
+}
+
+function getAdminWaitingSorted() {
+  return Object.values(state.squads || {})
+    .filter(s => s.status === "Waiting" || s.status === "OnDeck")
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+function adminMatches(s, query) {
+  if (!query) return true;
+  const hay = [s.id, s.name, s.captain, s.captainId, s.phone, s.members].join(" ").toLowerCase();
+  return hay.includes(query);
+}
+
+function adminBadge(s) {
+  const map = {
+    Playing: ["playing", "🟢 Playing " + (s.lane || "")],
+    OnDeck: ["ondeck", "⏳ On Deck"],
+    Waiting: ["waiting", "Waiting"],
+    Finished: ["", "✅ Finished"],
+    Scored: ["", "🏅 Scored"]
+  };
+  const [cls, label] = map[s.status] || ["", s.status || "—"];
+  return `<span class="admin-badge ${cls}">${escapeHtml(label.trim())}</span>`;
+}
+
+async function adminPatchSquad(id, patch) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  Object.assign(sq, patch);
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await db.ref("squads/" + id).update(patch);
+  }
 }
 
 function renderAdminPanel() {
+  const hub = $("station-hub");
+  if (hub && hub.classList.contains("active")) renderAdminHubStats();
+  const sec = $("station-admin");
+  if (!sec || !sec.classList.contains("active")) return;
+  renderAdminOverview();
+  renderAdminQueue();
+  renderAdminArena();
+  renderAdminSquads();
+}
+
+function renderAdminOverview() {
+  const el = document.getElementById("adminStats");
+  if (!el) return;
   const all = Object.values(state.squads || {});
-  const waiting = all.filter((s) => s.status === "Waiting" || s.status === "OnDeck");
-  const playing = all.filter((s) => s.status === "Playing");
-  const finished = all.filter((s) => s.status === "Finished");
-  const scored = all.filter((s) => s.status === "Scored");
+  const count = st => all.filter(s => s.status === st).length;
+  const players = all.reduce((n, s) => n + adminPlayerCount(s), 0);
+  const tiles = [
+    ["Squads", all.length],
+    ["Players", players],
+    ["Waiting", count("Waiting")],
+    ["On Deck", count("OnDeck")],
+    ["Playing", count("Playing")],
+    ["Finished", count("Finished")],
+    ["Scored", count("Scored")]
+  ];
+  el.innerHTML = tiles.map(([l, n]) => `<div class="admin-stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+  const sync = document.getElementById("adminSyncLine");
+  if (sync) {
+    sync.textContent = !db
+      ? "🟠 Local-only mode (this browser only). Connect Firebase in Data & Backend for live multi-device sync."
+      : firebaseReady
+      ? "🟢 Live sync is ON — every device shares this data."
+      : "🟡 Firebase connected but offline — changes will sync when the connection returns.";
+  }
+}
 
-  setText("adminStatTotal", all.length);
-  setText("adminStatWaiting", waiting.length);
-  setText("adminStatPlaying", playing.length);
-  setText("adminStatFinished", finished.length);
-  setText("adminStatScored", scored.length);
+function renderAdminQueue() {
+  const list = document.getElementById("adminQueueList");
+  const filtersEl = document.getElementById("adminQueueFilters");
+  if (!list || !filtersEl) return;
 
-  const listEl = $("adminSquadsList");
-  if (!listEl) return;
+  const all = Object.values(state.squads || {});
+  const filters = [
+    ["all", "All", all.length],
+    ["Waiting", "Waiting", all.filter(s => s.status === "Waiting").length],
+    ["OnDeck", "On Deck", all.filter(s => s.status === "OnDeck").length],
+    ["Playing", "Playing", all.filter(s => s.status === "Playing").length],
+    ["done", "Finished/Scored", all.filter(s => s.status === "Finished" || s.status === "Scored").length]
+  ];
+  filtersEl.innerHTML = filters.map(([key, label, n]) =>
+    `<button class="admin-chip ${adminQueueFilter === key ? "active" : ""}" onclick="adminSetQueueFilter('${key}')">${label} (${n})</button>`
+  ).join("");
 
-  const q = ($("adminSquadSearch")?.value || "").trim().toLowerCase();
-  const filtered = all
-    .filter((s) => {
-      if (adminSquadFilter === "all") return true;
-      if (adminSquadFilter === "waiting") return s.status === "Waiting" || s.status === "OnDeck";
-      if (adminSquadFilter === "playing") return s.status === "Playing";
-      if (adminSquadFilter === "finished") return s.status === "Finished";
-      if (adminSquadFilter === "scored") return s.status === "Scored";
-      return true;
+  const query = (document.getElementById("adminQueueSearch")?.value || "").trim().toLowerCase();
+  const waitingOrder = getAdminWaitingSorted().map(s => s.id);
+
+  const rows = all
+    .filter(s => {
+      if (adminQueueFilter === "all") return true;
+      if (adminQueueFilter === "done") return s.status === "Finished" || s.status === "Scored";
+      return s.status === adminQueueFilter;
     })
-    .filter(
-      (s) =>
-        !q ||
-        s.id.toLowerCase().includes(q) ||
-        s.name.toLowerCase().includes(q) ||
-        s.captain.toLowerCase().includes(q) ||
-        (s.captainId && s.captainId.toLowerCase().includes(q)) ||
-        (s.phone && s.phone.includes(q))
-    )
-    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    .filter(s => adminMatches(s, query))
+    .sort((a, b) => {
+      const d = (ADMIN_STATUS_ORDER[a.status] ?? 9) - (ADMIN_STATUS_ORDER[b.status] ?? 9);
+      return d !== 0 ? d : (a.createdAt || 0) - (b.createdAt || 0);
+    });
 
-  if (!filtered.length) {
-    listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:18px;">No matching squads.</div>`;
+  if (!rows.length) {
+    list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads match.</div>`;
     return;
   }
 
-  listEl.innerHTML = filtered
-    .map((s) => {
-      const badgeCls =
-        s.status === "Playing"
-          ? "playing"
-          : s.status === "OnDeck"
-          ? "ondeck"
-          : s.status === "Waiting"
-          ? "waiting"
-          : "";
-      return `
-        <div class="queue-item">
-          <div>
-            <div style="font-weight:800;color:var(--ieee-blue-dark);">
-              ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
-              <span class="admin-badge ${badgeCls}">${escapeHtml(s.status)}${
-                s.lane ? " · " + escapeHtml(s.lane) : ""
-              }</span>
-              <span class="admin-badge">${s.total || 0} pts</span>
-            </div>
-            <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
-              Capt. ${escapeHtml(s.captain)}${
-                s.captainId ? " (" + escapeHtml(s.captainId) + ")" : ""
-              } · ${escapeHtml(s.phone || "")} · ${escapeHtml(s.size || "Trio")}
-            </div>
+  list.innerHTML = rows.map(s => {
+    const pos = waitingOrder.indexOf(s.id);
+    const posLabel = pos >= 0 ? `<span class="admin-badge">#${pos + 1} in line</span>` : "";
+    let actions = "";
+    if (s.status === "Waiting" || s.status === "OnDeck") {
+      actions = `
+        <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','front')" title="Send to front">⏫</button>
+        <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','up')" title="Move up">⬆</button>
+        <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','down')" title="Move down">⬇</button>
+        <button class="btn btn-ghost btn-xs" onclick="adminMoveInQueue('${s.id}','back')" title="Send to back">⏬</button>
+        <button class="btn btn-outline btn-xs" onclick="toggleOnDeckState('${s.id}')">${s.status === "OnDeck" ? "↩ Waiting" : "⏳ On Deck"}</button>
+        <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}','Lane A')">📳 Lane A</button>
+        <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}','Lane B')">📳 Lane B</button>`;
+    } else if (s.status === "Playing") {
+      const other = s.lane === "Lane A" ? "Lane B" : "Lane A";
+      actions = `
+        <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}','${s.lane}')">✅ Finish</button>
+        <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${s.id}','${other}')">⇄ Move to ${other.slice(-1)}</button>
+        <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${s.id}')">📳 Buzz</button>
+        <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">↩ Back to Queue</button>`;
+    } else {
+      actions = `<button class="btn btn-outline btn-xs" onclick="adminRequeue('${s.id}')">↩ Re-queue (back of line)</button>`;
+    }
+    actions += `
+      <button class="btn btn-ghost btn-xs" onclick="adminOpenEdit('${s.id}')" title="Edit">✏️</button>
+      <button class="btn btn-ghost btn-xs" onclick="adminDeleteSquad('${s.id}')" title="Delete">✕</button>`;
+
+    return `
+      <div class="queue-item ${s.status === "OnDeck" ? "on-deck" : ""}">
+        <div>
+          <div style="font-weight:800;color:var(--ieee-blue-dark);">
+            ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
+            <span class="admin-badge">${escapeHtml(s.size || "Trio")}</span>
+            ${adminBadge(s)} ${posLabel}
           </div>
-          <div class="admin-actions">
-            <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}', 'Lane A')">Lane A</button>
-            <button class="btn btn-primary btn-xs" onclick="assignSquadToLane('${s.id}', 'Lane B')">Lane B</button>
-            <button class="btn btn-outline btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">Waiting</button>
-            <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}', '${s.lane || s.lastLane || ""}')">Finish</button>
-            <button class="btn btn-red btn-xs" onclick="deleteSquadFromQueue('${s.id}')">Delete</button>
+          <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
+            Capt. ${escapeHtml(s.captain || "")} · ${escapeHtml(s.phone || "")}${s.members ? " · Team: " + escapeHtml(s.members) : ""}${s.total ? " · " + s.total + " pts" : ""}
           </div>
         </div>
-      `;
-    })
-    .join("");
+        <div class="admin-actions">${actions}</div>
+      </div>`;
+  }).join("");
 }
+
+function adminSetQueueFilter(key) {
+  adminQueueFilter = key;
+  renderAdminQueue();
+}
+
+async function adminMoveInQueue(id, dir) {
+  const list = getAdminWaitingSorted();
+  const i = list.findIndex(s => s.id === id);
+  if (i < 0) return;
+  const me = list[i];
+
+  if (dir === "front") {
+    if (i === 0) return;
+    await adminPatchSquad(id, { createdAt: (list[0].createdAt || 0) - 1 });
+    return;
+  }
+  if (dir === "back") {
+    if (i === list.length - 1) return;
+    await adminPatchSquad(id, { createdAt: (list[list.length - 1].createdAt || 0) + 1 });
+    return;
+  }
+
+  const j = dir === "up" ? i - 1 : i + 1;
+  if (j < 0 || j >= list.length) return;
+  const other = list[j];
+  const a = me.createdAt || 0;
+  const b = other.createdAt || 0;
+  if (a === b) {
+    await adminPatchSquad(id, { createdAt: dir === "up" ? a - 1 : a + 1 });
+  } else {
+    await adminPatchSquad(id, { createdAt: b });
+    await adminPatchSquad(other.id, { createdAt: a });
+  }
+}
+
+async function adminCallNext() {
+  const squads = Object.values(state.squads || {});
+  const busy = lane => squads.some(s => s.status === "Playing" && s.lane === lane);
+  const lane = !busy("Lane A") ? "Lane A" : (!busy("Lane B") ? "Lane B" : "");
+  if (!lane) {
+    showToast("Both lanes are busy — finish a lane first.");
+    return;
+  }
+  const waiting = getAdminWaitingSorted();
+  const next = waiting.find(s => s.status === "OnDeck") || waiting[0];
+  if (!next) {
+    showToast("The queue is empty.");
+    return;
+  }
+  await assignSquadToLane(next.id, lane);
+}
+
+async function adminRequeue(id) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  await adminPatchSquad(id, { status: "Waiting", lane: "", createdAt: Date.now() });
+  showToast(`↩ ${sq.name} re-queued at the back of the line.`);
+}
+
+async function adminDeleteSquad(id) {
+  const sq = state.squads[id];
+  if (!sq) return;
+  if (!confirm(`Delete ${sq.id} (${sq.name}) permanently? This also removes their ticket and scores.`)) return;
+  delete state.squads[id];
+  if (adminEditingId === id) adminCancelEdit();
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    await db.ref("squads/" + id).remove();
+  }
+  showToast(`🗑️ Deleted ${sq.name}.`);
+}
+
+function renderAdminArena() {
+  const el = document.getElementById("adminLaneCards");
+  if (!el) return;
+  const squads = Object.values(state.squads || {});
+  el.innerHTML = ["Lane A", "Lane B"].map(lane => {
+    const s = squads.find(x => x.status === "Playing" && x.lane === lane);
+    if (!s) {
+      return `<div class="admin-lane-card"><div style="font-weight:800;">${lane}</div><div style="color:var(--text-muted);margin:6px 0;">Empty</div></div>`;
+    }
+    const other = lane === "Lane A" ? "Lane B" : "Lane A";
+    return `
+      <div class="admin-lane-card">
+        <div style="font-weight:800;">${lane}</div>
+        <div style="font-weight:800;color:var(--ieee-blue-dark);margin:6px 0 2px;">${escapeHtml(s.id)} · ${escapeHtml(s.name)}</div>
+        <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:8px;">Capt. ${escapeHtml(s.captain || "")} · ${escapeHtml(s.phone || "")}</div>
+        <div class="admin-actions">
+          <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}','${lane}')">✅ Finish</button>
+          <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${s.id}','${other}')">⇄ Move</button>
+          <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${s.id}')">📳 Buzz</button>
+          <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">↩ Queue</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderAdminSquads() {
+  const list = document.getElementById("adminSquadList");
+  if (!list) return;
+  const query = (document.getElementById("adminSquadSearch")?.value || "").trim().toLowerCase();
+  const rows = Object.values(state.squads || {})
+    .filter(s => adminMatches(s, query))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  if (!rows.length) {
+    list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">No squads yet.</div>`;
+    return;
+  }
+  list.innerHTML = rows.map(s => `
+    <div class="queue-item">
+      <div>
+        <div style="font-weight:800;color:var(--ieee-blue-dark);">
+          ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
+          <span class="admin-badge">${escapeHtml(s.size || "Trio")}</span> ${adminBadge(s)}
+        </div>
+        <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
+          Capt. ${escapeHtml(s.captain || "")} (${escapeHtml(s.captainId || "no ID")}) · ${escapeHtml(s.phone || "")}${s.members ? " · Team: " + escapeHtml(s.members) : ""}
+        </div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+          Z1 ${s.z1 || 0} · Z2 ${s.z2 || 0} · Z3 ${s.z3 || 0} · Bonus ${s.bonus || 0} · Total ${s.total || 0}
+        </div>
+      </div>
+      <div class="admin-actions">
+        <button class="btn btn-outline btn-xs" onclick="adminOpenEdit('${s.id}')">✏️ Edit</button>
+        <button class="btn btn-ghost btn-xs" onclick="adminResetSquadScore('${s.id}')">↺ Score</button>
+        <button class="btn btn-ghost btn-xs" onclick="adminDeleteSquad('${s.id}')">✕</button>
+      </div>
+    </div>`).join("");
+}
+
+function adminOpenEdit(id) {
+  const s = state.squads[id];
+  if (!s) return;
+  adminEditingId = id;
+  const set = (k, v) => { document.getElementById(k).value = v || ""; };
+  set("adminEdName", s.name);
+  set("adminEdSize", s.size || "Trio");
+  set("adminEdCaptain", s.captain);
+  set("adminEdCaptainId", s.captainId);
+  set("adminEdPhone", s.phone);
+  set("adminEdP2Name", s.teammate2 && s.teammate2.name);
+  set("adminEdP2Phone", s.teammate2 && s.teammate2.phone);
+  set("adminEdP3Name", s.teammate3 && s.teammate3.name);
+  set("adminEdP3Phone", s.teammate3 && s.teammate3.phone);
+  set("adminEdStatus", s.status || "Waiting");
+  set("adminEdLane", s.lane);
+  document.getElementById("adminEditTitle").textContent = `✏️ Edit ${s.id}`;
+  document.getElementById("adminEditCard").style.display = "block";
+  setAdminTab("squads");
+  document.getElementById("adminEditCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function adminCancelEdit() {
+  adminEditingId = "";
+  const card = document.getElementById("adminEditCard");
+  if (card) card.style.display = "none";
+}
+
+async function adminSaveEdit() {
+  const id = adminEditingId;
+  const s = state.squads[id];
+  if (!s) { adminCancelEdit(); return; }
+  const v = k => document.getElementById(k).value.trim();
+
+  const name = v("adminEdName");
+  const captain = v("adminEdCaptain");
+  const phone = v("adminEdPhone");
+  if (!name || !captain || !phone) {
+    showToast("Squad name, captain and phone are required.");
+    return;
+  }
+
+  const size = document.getElementById("adminEdSize").value;
+  const status = document.getElementById("adminEdStatus").value;
+  const lane = document.getElementById("adminEdLane").value;
+
+  if (status === "Playing") {
+    if (!lane) { showToast("Pick a lane for a Playing squad."); return; }
+    const clash = Object.values(state.squads).find(x => x.id !== id && x.status === "Playing" && x.lane === lane);
+    if (clash) { showToast(`${lane} is already used by ${clash.name}.`); return; }
+  }
+
+  const p2 = size === "Solo" ? { name: "", phone: "" } : { name: v("adminEdP2Name"), phone: v("adminEdP2Phone") };
+  const p3 = size === "Trio" ? { name: v("adminEdP3Name"), phone: v("adminEdP3Phone") } : { name: "", phone: "" };
+  if (size === "Duo" && !p2.name) {
+    showToast("A Duo needs Player 2's name.");
+    return;
+  }
+
+  const patch = {
+    name,
+    captain,
+    captainId: v("adminEdCaptainId"),
+    phone,
+    size,
+    teammate2: p2,
+    teammate3: p3,
+    members: [p2.name, p3.name].filter(Boolean).join(", "),
+    status,
+    lane: status === "Playing" ? lane : ""
+  };
+  if (status === "Playing") patch.lastLane = lane;
+
+  await adminPatchSquad(id, patch);
+  adminCancelEdit();
+  showToast(`💾 Saved ${name}.`);
+}
+
+async function adminResetSquadScore(id) {
+  const s = state.squads[id];
+  if (!s) return;
+  if (!confirm(`Reset all scores for ${s.name} to 0?`)) return;
+  await adminPatchSquad(id, {
+    z1: 0, z2: 0, z3: 0, bonus: 0, total: 0, rawInputs: {},
+    status: s.status === "Scored" ? "Finished" : s.status
+  });
+  showToast(`↺ Reset scores for ${s.name}.`);
+}
+
+/* ---- Data & Backend tools ---- */
+async function adminResetScores() {
+  if (!confirm("Reset ALL squad scores to 0? Squads stay registered.")) return;
+  for (const s of Object.values(state.squads || {})) {
+    await adminPatchSquad(s.id, {
+      z1: 0, z2: 0, z3: 0, bonus: 0, total: 0, rawInputs: {},
+      status: s.status === "Scored" ? "Finished" : s.status
+    });
+  }
+  showToast("↺ All scores reset.");
+}
+
+async function adminClearFinished() {
+  const doomed = Object.values(state.squads || {}).filter(s => s.status === "Finished" || s.status === "Scored");
+  if (!doomed.length) { showToast("No finished or scored squads to delete."); return; }
+  if (!confirm(`Delete ${doomed.length} finished/scored squad(s)? Their scores leave the leaderboard. Export a backup first if unsure.`)) return;
+  for (const s of doomed) {
+    delete state.squads[s.id];
+    if (db) await db.ref("squads/" + s.id).remove();
+  }
+  adminCancelEdit();
+  saveLocalState();
+  refreshAllViews();
+  showToast(`🧹 Deleted ${doomed.length} squad(s).`);
+}
+
+
+function adminImportBackup(input) {
+  const file = input.files && input.files[0];
+  input.value = "";
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!data || typeof data !== "object" || !data.squads || typeof data.squads !== "object" || Array.isArray(data.squads)) {
+        throw new Error("Not a Winter Showdown backup file");
+      }
+      const incoming = data.squads;
+      const bad = Object.values(incoming).find((s) => !s || !s.id || !s.name || !s.captain || !s.status);
+      if (bad) throw new Error("Backup has a squad missing id / name / captain / status");
+      if (!confirm(`Import ${Object.keys(incoming).length} squad(s) and REPLACE all current data for everyone?`)) return;
+
+      state.squads = incoming;
+      if (data.eventInfo) state.eventInfo = { ...DEFAULT_EVENT_INFO, ...data.eventInfo };
+      if (data.timer) state.timer = { ...state.timer, ...data.timer };
+      if (data.zone1) state.zone1 = { ...state.zone1, ...data.zone1 };
+      saveLocalState();
+
+      if (db) {
+        await db.ref("squads").set(incoming);
+        if (data.eventInfo) await db.ref("eventInfo").set(state.eventInfo);
+        if (data.timer) await db.ref("timer").set(state.timer);
+        if (data.zone1) await db.ref("zone1").set(state.zone1);
+      }
+      adminCancelEdit();
+      renderWelcomeContent();
+      refreshAllViews();
+      showToast("✅ Backup imported.");
+    } catch (e) {
+      showToast("❌ Import failed: " + e.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
 
 async function saveAdminFirebaseConfig() {
   const raw = ($("adminFirebaseJson")?.value || "").trim();
@@ -2372,71 +2931,47 @@ async function clearAdminFirebaseConfig() {
 
 async function loadDemoSquads() {
   const samples = [
-    {
-      name: "Volt Vikings",
-      captain: "Omar Khaled",
-      captainId: "64-10111",
-      phone: "01011112222",
-      size: "Trio",
-      teammate2: { name: "Nourhan Tarek", phone: "01011112223" },
-      teammate3: { name: "Youssef Adel", phone: "01011112224" },
-      members: "Nourhan Tarek, Youssef Adel"
-    },
-    {
-      name: "Cache Money",
-      captain: "Salma Hany",
-      captainId: "64-10222",
-      phone: "01033334444",
-      size: "Trio",
-      teammate2: { name: "Karim Ashraf", phone: "01033334445" },
-      teammate3: { name: "Mariam Nabil", phone: "01033334446" },
-      members: "Karim Ashraf, Mariam Nabil"
-    },
-    {
-      name: "Binary Blizzard",
-      captain: "Ziad Mahmoud",
-      captainId: "64-10333",
-      phone: "01055556666",
-      size: "Trio",
-      teammate2: { name: "Farida Sherif", phone: "01055556667" },
-      teammate3: { name: "Ali Mostafa", phone: "01055556668" },
-      members: "Farida Sherif, Ali Mostafa"
-    }
+    { name: "Volt Vikings", captain: "Omar Khaled", captainId: "64-10111", phone: "01011112222",
+      teammate2: { name: "Nourhan Tarek", phone: "01011112223" }, teammate3: { name: "Youssef Adel", phone: "01011112224" } },
+    { name: "Cache Money", captain: "Salma Hany", captainId: "64-10222", phone: "01033334444",
+      teammate2: { name: "Karim Ashraf", phone: "01033334445" }, teammate3: { name: "Mariam Nabil", phone: "01033334446" } },
+    { name: "Binary Blizzard", captain: "Ziad Mahmoud", captainId: "64-10333", phone: "01055556666",
+      teammate2: { name: "Farida Sherif", phone: "01055556667" }, teammate3: { name: "Ali Mostafa", phone: "01055556668" } }
   ];
-
-  for (let i = 0; i < samples.length; i++) {
-    const id = getNextSquadId();
-    const sq = {
-      id,
-      ...samples[i],
-      status: "Waiting",
-      lane: "",
-      lastLane: "",
-      callNonce: 0,
-      z1: 0,
-      z2: 0,
-      z3: 0,
-      bonus: 0,
-      total: 0,
-      rawInputs: {},
-      createdAt: Date.now() + i
-    };
-    state.squads[id] = sq;
-    if (db) {
-      await db.ref("squads/" + id).set(sq);
+  let added = 0;
+  try {
+    for (const s of samples) {
+      await createSquadRecord({
+        ...s,
+        size: "Trio",
+        members: [s.teammate2.name, s.teammate3.name].join(", "),
+        status: "Waiting", lane: "", lastLane: "", callNonce: 0,
+        z1: 0, z2: 0, z3: 0, bonus: 0, total: 0, rawInputs: {}
+      });
+      added += 1;
     }
+  } catch (err) {
+    showToast("❌ " + ((err && err.message) || "Could not add sample squads"));
   }
   saveLocalState();
   refreshAllViews();
-  showToast("✅ Added 3 sample Trio squads to the queue!");
+  if (added) showToast(`✅ Added ${added} sample Trio squads to the queue!`);
 }
 
 async function resetAllEventData() {
-  if (!confirm("Clear ALL squads and reset timer/buzzer? This cannot be undone.")) return;
+  const n = Object.keys(state.squads || {}).length;
+  const typed = prompt(
+    `This permanently deletes ALL ${n} squad(s) for everyone and resets the timer & buzzer.\nExport a backup first!\n\nType RESET to confirm:`
+  );
+  if (typed !== "RESET") {
+    showToast("Cancelled — nothing was deleted.");
+    return;
+  }
   state.squads = {};
   state.timer = { durationSec: 120, remainingSec: 120, running: false, endTime: 0 };
   state.zone1.currentQIndex = 0;
   state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+  adminCancelEdit();
   saveLocalState();
   refreshAllViews();
   if (db) {
@@ -2447,7 +2982,7 @@ async function resetAllEventData() {
       buzzer: state.zone1.buzzer
     });
   }
-  showToast("🧹 Event squads & timer cleared.");
+  showToast("🧹 Event squads, timer & buzzer cleared.");
 }
 
 function exportEventBackup() {
@@ -2554,9 +3089,25 @@ Object.assign(window, {
   loadOldSquadIntoEditor,
   recalcOldPreview,
   submitEditedOldScore,
-  switchAdminTab,
-  filterAdminSquads,
   renderAdminPanel,
+  openZone1BuzzerPad,
+  openAdminHub,
+  adminOpenStation,
+  setAdminTab,
+  adminSetQueueFilter,
+  adminMoveInQueue,
+  adminCallNext,
+  adminRequeue,
+  adminDeleteSquad,
+  renderAdminQueue,
+  renderAdminSquads,
+  adminOpenEdit,
+  adminCancelEdit,
+  adminSaveEdit,
+  adminResetSquadScore,
+  adminResetScores,
+  adminClearFinished,
+  adminImportBackup,
   saveEditableEventInfo,
   saveZone1QuestionBank,
   resetDefaultZone1Questions,
