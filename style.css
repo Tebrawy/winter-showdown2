@@ -1250,3 +1250,35 @@ th {
 .z3-table th, .z3-table td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border-light); white-space: nowrap; }
 .z3-report-hint { font-size: 0.76rem; font-weight: 700; color: var(--ieee-blue); margin: -2px 0 8px; min-height: 0; }
 .z3-report-hint:empty { display: none; }
+
+/* ==========================================================================
+   ROLES (who am I), QUEUE LINEUP, ZONE 1 TEAM CONFIRM, ZONE 3 GATE
+   ========================================================================== */
+.roles-box { background: var(--bg-card); border: 1px solid var(--ieee-blue-border); border-radius: var(--radius-lg); padding: 14px; margin-bottom: 14px; }
+.roles-title { font-weight: 800; margin-bottom: 8px; }
+.roles-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.roles-line { font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 8px; }
+.roles-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.roles-grid div { background: var(--bg-subtle); border-radius: var(--radius-md); padding: 8px 10px; font-size: 0.82rem; }
+.roles-grid div.me { background: var(--xmas-green-soft); outline: 2px solid var(--xmas-green); }
+.roles-grid small { display: block; color: var(--text-muted); font-weight: 700; }
+.linkish { background: none; border: 0; color: var(--ieee-blue); font-weight: 700; cursor: pointer; font-size: 0.76rem; padding: 0 0 0 6px; }
+.lineup-box { border: 1px dashed var(--ieee-blue-border); border-radius: var(--radius-md); padding: 10px; background: var(--bg-card); }
+.lineup-box.ok { border-style: solid; border-color: var(--xmas-green); background: var(--xmas-green-soft); }
+.lineup-title { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 6px; }
+.lineup-rows { display: grid; gap: 6px; margin-bottom: 10px; }
+.lineup-rows label { display: grid; grid-template-columns: 82px 1fr; gap: 8px; align-items: center; font-size: 0.82rem; font-weight: 700; }
+.lineup-rows select { padding: 6px 8px; font-size: 0.84rem; }
+.z1-lineup-box { border: 1px solid var(--ieee-blue-border); background: var(--ieee-blue-light); border-radius: var(--radius-md); padding: 12px; margin-bottom: 12px; }
+.z1l-title { font-weight: 800; margin-bottom: 8px; }
+.z1l-title small { font-weight: 600; color: var(--text-muted); }
+.z1l-row { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border-light); font-size: 0.88rem; }
+.z1l-row:last-of-type { border-bottom: 0; }
+.z1l-row .muted { color: var(--text-muted); grid-column: 2 / 4; }
+.z1l-badge { font-size: 0.74rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.z1l-badge.ok { background: var(--xmas-green); color: #fff; }
+.z1l-badge.wait { background: var(--xmas-gold-soft); color: var(--xmas-gold-text); }
+.z1l-badge.no { background: var(--bg-subtle); color: var(--text-muted); }
+.z3-gate-msg { display: none; text-align: center; font-weight: 800; padding: 12px; margin: 0 0 12px; border-radius: var(--radius-md); background: var(--xmas-gold-soft); color: var(--xmas-gold-text); }
+.z3-pts { font-size: 0.84rem; font-weight: 800; color: var(--xmas-green); margin: -4px 0 10px; }
+.z3-dials input:disabled, .z3-row .btn:disabled { opacity: 0.45; cursor: not-allowed; }
