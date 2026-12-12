@@ -89,6 +89,7 @@ let state = {
     currentQIndex: 0,
     revealed: true,
     used: {},
+    confirm: {},
     buzzer: {
       lockedSide: "",
       squadId: "",
@@ -108,6 +109,7 @@ function buildZone1State(val) {
     currentQIndex: typeof val.currentQIndex === "number" ? val.currentQIndex : 0,
     revealed: val.revealed !== false,
     used: val.used && typeof val.used === "object" ? val.used : {},
+    confirm: val.confirm && typeof val.confirm === "object" ? val.confirm : {},
     buzzer: {
       lockedSide: "",
       squadId: "",
@@ -443,6 +445,8 @@ function refreshAllViews() {
   renderZone1LiveStation();
   renderZone2Station();
   renderTicketZ3Panel();
+  renderQueueLineups();
+  z3Refresh();
   populateScorekeeperDropdowns();
   renderAdminPanel();
   syncAdminHubFab();
@@ -802,6 +806,7 @@ function recoverMergedTicket() {
     mySquadId = found.id;
     try {
       localStorage.setItem(MY_SQUAD_KEY, found.id);
+      if (ident.captain) localStorage.setItem(MY_PLAYER_KEY, ident.captain);
     } catch {}
     showToast(`🎉 You were matched into Trio ${found.id}!`);
   }
@@ -871,6 +876,7 @@ async function handleSquadRegister(e) {
     try {
       localStorage.setItem(MY_SQUAD_KEY, finalTicketId);
       localStorage.setItem(MY_IDENTITY_KEY, JSON.stringify({ captain, phone }));
+      localStorage.setItem(MY_PLAYER_KEY, captain);
     } catch {}
     form.reset();
     setVal("regSize", "Trio");
@@ -917,6 +923,11 @@ function handleSquadLogin(e) {
 
   mySquadId = match.id;
   localStorage.setItem(MY_SQUAD_KEY, match.id);
+  // If they searched by their own name / phone, remember who they are on this phone.
+  const mine = rosterOf(match).find(
+    (p) => p.name.toLowerCase() === q || ((p.key === "p1" ? match.phone : (match["teammate" + p.key.slice(1)] || {}).phone) || "").replace(/\s+/g, "") === qCompact
+  );
+  if (mine) setMyPlayerName(mine.name);
   setVal("loginSquadQuery", "");
   refreshAllViews();
   showScreen("screen-ticket");
@@ -1020,11 +1031,11 @@ function renderMyTicket() {
       pill.classList.add("called");
       pill.textContent = `🚨 CALLED · ${sq.lane || "ARENA"}`;
     }
-    if (banner) banner.classList.add("visible");
+    if (banner) banner.classList.toggle("visible", !isCallAcked(sq));
     setText("callBannerHeadline", `YOUR SQUAD IS UP! (${sq.lane || "ARENA"})`);
     setText(
       "callBannerSub",
-      `${sq.name} (${sq.id}), report to ${sq.lane || "the arena"} immediately!`
+      `${sq.name} (${sq.id}), report to ${sq.lane || "the arena"}.`
     );
     if (z1Panel) z1Panel.style.display = "block";
     if (lockedNotice) lockedNotice.style.display = "none";
@@ -1034,15 +1045,11 @@ function renderMyTicket() {
       pill.classList.add("ondeck");
       pill.textContent = "⏳ ON DECK — GET READY";
     }
-    if (banner) banner.classList.add("visible");
+    if (banner) banner.classList.toggle("visible", !isCallAcked(sq));
     setText("callBannerHeadline", "GET READY — YOU’RE ON DECK!");
-    setText(
-      "callBannerSub",
-      "Head toward the staging area. Zone 1 buzzer unlocked for standby."
-    );
-    if (z1Panel) z1Panel.style.display = "block";
-    if (lockedNotice) lockedNotice.style.display = "none";
-    syncTicketBuzzerButton(sq);
+    setText("callBannerSub", "Head toward the staging area. You'll be called to a lane soon.");
+    if (z1Panel) z1Panel.style.display = "none";
+    if (lockedNotice) lockedNotice.style.display = "block";
   } else if (sq.status === "Finished" || sq.status === "Scored") {
     if (pill) {
       pill.classList.add("done");
@@ -1058,11 +1065,22 @@ function renderMyTicket() {
     if (lockedNotice) lockedNotice.style.display = "block";
   }
 
+  // The phone buzzes ONCE per call-up (remembered across refreshes), never again on buzzer activity.
   const alertKey = `${sq.id}_${sq.status}_${sq.callNonce || 0}`;
-  if ((sq.status === "Playing" || sq.status === "OnDeck") && alertKey !== lastAlertedKey) {
-    lastAlertedKey = alertKey;
-    triggerDeviceBuzzAndChime();
+  let seen = lastAlertedKey;
+  if (!seen) {
+    try {
+      seen = localStorage.getItem("ws_last_alert") || "";
+    } catch {}
   }
+  if ((sq.status === "Playing" || sq.status === "OnDeck") && alertKey !== seen) {
+    lastAlertedKey = alertKey;
+    try {
+      localStorage.setItem("ws_last_alert", alertKey);
+    } catch {}
+    if (!isCallAcked(sq)) triggerDeviceBuzzAndChime();
+  }
+  renderTicketRoles(sq);
 
   setText("tScoreZ1", sq.z1 || 0);
   setText("tScoreZ2", sq.z2 || 0);
@@ -1078,7 +1096,13 @@ function syncTicketBuzzerButton(sq) {
   const mySide = sq.lane === "Lane B" ? "B" : "A";
 
   btn.classList.remove("won", "locked");
-  if (!bz.lockedSide) {
+  const access = buzzAccess(sq);
+  if (!bz.lockedSide && !access.ok) {
+    btn.disabled = true;
+    btn.classList.add("locked");
+    btn.innerHTML = `<span>🔒 BUZZER LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(access.msg)}</span>`;
+    if (note) note.textContent = access.msg;
+  } else if (!bz.lockedSide) {
     btn.disabled = false;
     btn.innerHTML = `<span>🔔 BUZZ IN!</span><span style="font-size:0.82rem;font-weight:600;opacity:0.9;">Tap first to answer!</span>`;
     if (note) note.textContent = "🟢 Buzzer is OPEN — ready for next question!";
@@ -1111,6 +1135,12 @@ function enableAndTestBuzz() {
 function acknowledgeCallUp() {
   const banner = $("ticketCallBanner");
   if (banner) banner.classList.remove("visible");
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  if (sq) {
+    try {
+      localStorage.setItem(ackStorageKey(sq), "1");
+    } catch {}
+  }
   showToast("🙌 Good luck in the arena!");
 }
 
@@ -1326,7 +1356,6 @@ function updateActiveLanesUI() {
         <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${laneA.id}', 'Lane A')">✅ Finish</button>
         <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${laneA.id}', 'Lane B')">⇄ Move to B</button>
         <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${laneA.id}')">↩ Back to Queue</button>
-        <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${laneA.id}')">📳 Buzz</button>
       `;
     } else {
       cardA.classList.remove("occupied");
@@ -1345,7 +1374,6 @@ function updateActiveLanesUI() {
         <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${laneB.id}', 'Lane B')">✅ Finish</button>
         <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${laneB.id}', 'Lane A')">⇄ Move to A</button>
         <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${laneB.id}')">↩ Back to Queue</button>
-        <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${laneB.id}')">📳 Buzz</button>
       `;
     } else {
       cardB.classList.remove("occupied");
@@ -1630,8 +1658,9 @@ async function commitZone1Buzz(side, squadId, squadName) {
 
 async function triggerZone1BuzzFromTicket() {
   const sq = mySquadId ? state.squads[mySquadId] : null;
-  if (!sq || (sq.status !== "Playing" && sq.status !== "OnDeck")) {
-    showToast("🔒 Buzzer is restricted to squads On Deck or Playing in Lane A/B.");
+  const access = buzzAccess(sq);
+  if (!access.ok) {
+    showToast(access.msg);
     return;
   }
   const side = sq.lane === "Lane B" ? "B" : "A";
@@ -1642,6 +1671,10 @@ async function triggerZone1BuzzFromTicket() {
 async function triggerZone1BuzzFromPad() {
   const sel = $("padLaneSelect");
   if (!sel) return;
+  if (!activeStaffRole) {
+    showToast("🔒 Use the buzzer on your squad ticket — it's only for the Zone 1 player.");
+    return;
+  }
   const laneName = sel.value;
   const side = laneName === "Lane B" ? "B" : "A";
   const squads = Object.values(state.squads || {});
@@ -1813,6 +1846,7 @@ function renderZone1RefereePanel() {
     if (qHidden) qHidden.style.display = "block";
   }
   renderZ1Extras();
+  renderZ1Lineup();
   renderProjector();
 }
 
@@ -1975,6 +2009,9 @@ function syncRefClockUI() {
   if (statusLbl) statusLbl.textContent = state.timer.running ? "🔴 RUNNING" : "⏸ PAUSED / READY";
 
   // Sync View-Only Arena Timer Bars across Queue, Zone 1, Scorekeeper & Admin stations
+  const z3Tm = $("z3Tm");
+  if (z3Tm) z3Tm.textContent = str;
+  onTimerLiveMaybeChanged();
   const projClock = $("projClock");
   if (projClock) projClock.textContent = str;
   updateZ2Live();
@@ -2301,13 +2338,7 @@ function readScoreInputsByPrefix(prefix) {
   const z2 = calcZ2({ sec: z2Sec, faults: z2Faults, done: z2Done, first: z2First });
 
   // Zone 3: Code Cracker
-  const z3SpeedPts = z3Unlocked && z3Sec > 0 ? Math.max(0, Math.floor((120 - z3Sec) / 2)) : 0;
-  const z3 =
-    z3Digits * 15 +
-    (z3Unlocked ? 15 : 0) -
-    z3Wrong * 5 +
-    (z3First ? 15 : 0) +
-    z3SpeedPts;
+  const z3 = calcZ3({ solved: z3Digits, wrong: z3Wrong, all: z3Unlocked, first: z3First });
 
   const bonus = matchWin;
   const total = z1 + z2 + z3 + bonus;
@@ -2597,7 +2628,6 @@ function renderAdminQueue() {
       actions = `
         <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}','${s.lane}')">✅ Finish</button>
         <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${s.id}','${other}')">⇄ Move to ${other.slice(-1)}</button>
-        <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${s.id}')">📳 Buzz</button>
         <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">↩ Back to Queue</button>`;
     } else {
       actions = `<button class="btn btn-outline btn-xs" onclick="adminRequeue('${s.id}')">↩ Re-queue (back of line)</button>`;
@@ -2714,7 +2744,6 @@ function renderAdminArena() {
         <div class="admin-actions">
           <button class="btn btn-green btn-xs" onclick="finishLaneSquad('${s.id}','${lane}')">✅ Finish</button>
           <button class="btn btn-outline btn-xs" onclick="swapOrMoveActiveLane('${s.id}','${other}')">⇄ Move</button>
-          <button class="btn btn-primary btn-xs" onclick="rebuzzLaneSquad('${s.id}')">📳 Buzz</button>
           <button class="btn btn-ghost btn-xs" onclick="returnLaneSquadToQueue('${s.id}')">↩ Queue</button>
         </div>
       </div>`;
@@ -3373,24 +3402,8 @@ function setZ2Lane(l) {
   renderZone2Station();
 }
 
-async function z2Patch(sq, rawPatch, z2, extra) {
-  sq.rawInputs = { ...(sq.rawInputs || {}) };
-  const upd = {};
-  Object.keys(rawPatch).forEach((k) => {
-    if (rawPatch[k] === null) delete sq.rawInputs[k];
-    else sq.rawInputs[k] = rawPatch[k];
-    upd["rawInputs/" + k] = rawPatch[k];
-  });
-  if (typeof z2 === "number") {
-    sq.z2 = z2;
-    upd.z2 = z2;
-    sq.total = (sq.z1 || 0) + (sq.z2 || 0) + (sq.z3 || 0) + (sq.bonus || 0);
-    upd.total = sq.total;
-  }
-  void extra;
-  saveLocalState();
-  refreshAllViews();
-  if (db) await db.ref("squads/" + sq.id).update(upd);
+async function z2Patch(sq, rawPatch, z2) {
+  return zPatch(sq, rawPatch, typeof z2 === "number" ? "z2" : null, z2);
 }
 
 async function z2StopLane(side) {
@@ -3407,8 +3420,12 @@ async function z2StopLane(side) {
   const dur = state.timer.durationSec || 120;
   const rem = getRemainingSeconds();
   const elapsed = Math.max(0, dur - rem);
+  if (!timerLive()) {
+    showToast(timerGateMsg() || "⏳ Waiting for the 2:00 clock to start.");
+    return;
+  }
   if (elapsed <= 0) {
-    showToast("⏱ Start the shared timer first (Zone 1 Referee / MC).");
+    showToast("⏱ The clock just started — try again in a second.");
     return;
   }
   const other = z2LaneSquad(side === "A" ? "B" : "A");
@@ -3462,7 +3479,12 @@ function renderZone2Station() {
     const stateEl = $("z2State_" + x);
     const stopBtn = $("z2Stop_" + x);
     const res = $("z2Result_" + x);
-    setText("z2Squad_" + x, sq ? `${sq.id} · ${sq.name}` : `No squad is playing in Lane ${x}.`);
+    setText(
+      "z2Squad_" + x,
+      sq
+        ? `${sq.id} · ${sq.name} — Zone 2 player: ${playerName(sq, zonePlayersOf(sq).z2)}${lineupOk(sq) ? "" : " (lineup not confirmed)"}`
+        : `No squad is playing in Lane ${x}.`
+    );
     setText("z2FaultCount_" + x, raw.z2Faults || 0);
     if (stateEl) {
       stateEl.textContent = !sq ? "No squad" : stopped ? "✅ Stopped" : "🔴 Running";
@@ -3470,7 +3492,7 @@ function renderZone2Station() {
       stateEl.style.color = !sq ? "var(--text-secondary)" : "#fff";
     }
     if (stopBtn) {
-      stopBtn.disabled = !sq || stopped;
+      stopBtn.disabled = !sq || stopped || !timerLive();
       stopBtn.classList.toggle("stopped", stopped);
       stopBtn.firstElementChild.textContent = stopped ? `✅ Lane ${x} stopped` : `⏹ STOP — Lane ${x} finished`;
     }
@@ -3501,6 +3523,8 @@ function updateZ2Live() {
     const stopped = !!(sq && sq.rawInputs && sq.rawInputs.z2StoppedAt);
     sub.textContent = stopped
       ? "Use “Undo stop” below if that was a mistake"
+      : sq && !timerLive()
+      ? timerGateMsg()
       : sq
       ? `Stops the clock for this squad at ${formatTime(z2Elapsed())} elapsed`
       : "Waiting for a squad in this lane";
@@ -3508,9 +3532,290 @@ function updateZ2Live() {
 }
 
 /* ==========================================================================
-   ZONE 3: CODE-LOCK PUZZLES (no referee — the physical lock is checked IRL)
+   ROSTER, WHO-AM-I, QUEUE LINEUP CONFIRMATION, ZONE 1 TEAM CONFIRMATION, GATES
+   ========================================================================== */
+const MY_PLAYER_KEY = "ws_my_player";
+let timerWasLive = null;
+
+function timerLive() {
+  return !!state.timer.running && getRemainingSeconds() > 0;
+}
+
+function timerGateMsg() {
+  if (state.timer.running && getRemainingSeconds() > 0) return "";
+  const full = state.timer.durationSec || 120;
+  if (!state.timer.running && getRemainingSeconds() <= 0) return "⏱ Time's up — this zone is closed.";
+  if (!state.timer.running && getRemainingSeconds() < full) return "⏸ The clock is paused.";
+  return "⏳ Waiting for the 2:00 clock to start.";
+}
+
+function rosterOf(sq) {
+  if (!sq) return [];
+  const list = [
+    { key: "p1", name: String(sq.captain || "").trim() },
+    { key: "p2", name: String((sq.teammate2 && sq.teammate2.name) || "").trim() },
+    { key: "p3", name: String((sq.teammate3 && sq.teammate3.name) || "").trim() }
+  ];
+  return list.filter((p) => p.name);
+}
+
+function playerName(sq, key) {
+  const p = rosterOf(sq).find((x) => x.key === key);
+  return p ? p.name : "—";
+}
+
+function getMyPlayerName() {
+  try {
+    return localStorage.getItem(MY_PLAYER_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function myPlayerKey(sq) {
+  const roster = rosterOf(sq);
+  if (!roster.length) return "";
+  if (roster.length === 1) return roster[0].key; // solo
+  const saved = getMyPlayerName().trim().toLowerCase();
+  const hit = roster.find((p) => p.name.toLowerCase() === saved);
+  return hit ? hit.key : "";
+}
+
+function setMyPlayerName(name) {
+  try {
+    localStorage.setItem(MY_PLAYER_KEY, name || "");
+  } catch {}
+}
+
+function chooseMyPlayer(i) {
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  const p = rosterOf(sq)[i];
+  if (!p) return;
+  setMyPlayerName(p.name);
+  refreshAllViews();
+  showToast(`👤 You are ${p.name}.`);
+}
+
+function changeMyPlayer() {
+  setMyPlayerName("");
+  refreshAllViews();
+}
+
+function defaultZonePlayers(sq) {
+  const r = rosterOf(sq).map((p) => p.key);
+  return { z1: r[0] || "p1", z2: r[1] || r[0] || "p1", z3: r[2] || r[1] || r[0] || "p1" };
+}
+
+function zonePlayersOf(sq) {
+  const d = defaultZonePlayers(sq);
+  const zp = (sq && sq.zonePlayers) || {};
+  const keys = rosterOf(sq).map((p) => p.key);
+  const pick = (k, def) => (keys.includes(zp[k]) ? zp[k] : def);
+  return { z1: pick("z1", d.z1), z2: pick("z2", d.z2), z3: pick("z3", d.z3) };
+}
+
+function lineupSig(sq) {
+  const zp = zonePlayersOf(sq);
+  return `${sq.callNonce || 0}|${zp.z1}|${zp.z2}|${zp.z3}`;
+}
+
+function lineupOk(sq) {
+  return !!sq && !!sq.zonePlayers && sq.lineupConfirmed === lineupSig(sq);
+}
+
+function z1Confirmed(sq) {
+  if (!sq || !lineupOk(sq)) return false;
+  const side = sq.lane === "Lane B" ? "B" : "A";
+  const c = state.zone1.confirm || {};
+  return c[side] === sq.id + "#" + lineupSig(sq);
+}
+
+/* ---- Who may buzz (Zone 1 player only, after both confirmations, only while the clock runs) ---- */
+function buzzAccess(sq) {
+  if (!sq || sq.status !== "Playing" || !sq.lane) {
+    return { ok: false, msg: "🔒 The buzzer is only for the squad playing in Lane A / Lane B." };
+  }
+  if (!lineupOk(sq)) return { ok: false, msg: "⏳ Waiting for the Queue Marshal to confirm your lineup." };
+  if (!z1Confirmed(sq)) return { ok: false, msg: "⏳ Waiting for the Zone 1 referee to confirm the teams." };
+  const key = myPlayerKey(sq);
+  if (!key) return { ok: false, msg: "👆 Pick who you are on your ticket first." };
+  const zp = zonePlayersOf(sq);
+  if (key !== zp.z1) return { ok: false, msg: `🔒 The Zone 1 buzzer is for ${playerName(sq, zp.z1)}.` };
+  if (!timerLive()) return { ok: false, msg: timerGateMsg() };
+  return { ok: true, msg: "" };
+}
+
+/* ---- Ticket: who am I + zone assignments ---- */
+function renderTicketRoles(sq) {
+  const box = $("ticketRolesBox");
+  if (!box) return;
+  const roster = rosterOf(sq);
+  if (roster.length <= 1) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  const key = myPlayerKey(sq);
+  const zp = zonePlayersOf(sq);
+  const assigned = !!sq.zonePlayers;
+  let html = "";
+  if (!key) {
+    html += `<div class="roles-title">👤 Who are you on this phone?</div><div class="roles-pick">${roster
+      .map((p, i) => `<button type="button" class="btn btn-outline btn-sm" onclick="chooseMyPlayer(${i})">${escapeHtml(p.name)}</button>`)
+      .join("")}</div>`;
+  } else {
+    const mine = ["z1", "z2", "z3"].filter((z) => zp[z] === key).map((z) => "Zone " + z.slice(1));
+    html += `<div class="roles-title">👤 You are <b>${escapeHtml(playerName(sq, key))}</b> <button type="button" class="linkish" onclick="changeMyPlayer()">not you?</button></div>`;
+    html += assigned
+      ? `<div class="roles-line">${
+          mine.length ? "🎯 You play: <b>" + mine.join(" + ") + "</b>" : "You're cheering from the sidelines this round."
+        }</div>`
+      : `<div class="roles-line">The Queue Marshal will assign who plays each zone.</div>`;
+  }
+  if (assigned) {
+    html += `<div class="roles-grid">${["z1", "z2", "z3"]
+      .map(
+        (z) =>
+          `<div class="${key && zp[z] === key ? "me" : ""}"><small>${z === "z1" ? "⚡ Zone 1" : z === "z2" ? "🎯 Zone 2" : "🔐 Zone 3"}</small><b>${escapeHtml(playerName(sq, zp[z]))}</b></div>`
+      )
+      .join("")}</div>`;
+  }
+  box.innerHTML = html;
+}
+
+/* ---- Call-up banner: shown once per call, "Got it" sticks ---- */
+function ackStorageKey(sq) {
+  return `ws_ack_${sq.id}_${sq.status}_${sq.callNonce || 0}`;
+}
+function isCallAcked(sq) {
+  try {
+    return localStorage.getItem(ackStorageKey(sq)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/* ---- Queue Marshal: assign zone players + confirm lane lineup ---- */
+function renderQueueLineups() {
+  ["A", "B"].forEach((side) => {
+    const el = $("qmLane" + side + "Lineup");
+    if (!el) return;
+    const sq = z2LaneSquad(side);
+    if (!sq) {
+      el.style.display = "none";
+      el.innerHTML = "";
+      el.dataset.sig = "";
+      return;
+    }
+    const ok = lineupOk(sq);
+    const sig = [sq.id, lineupSig(sq), ok, rosterOf(sq).map((p) => p.name).join(",")].join("§");
+    el.style.display = "block";
+    if (el.dataset.sig === sig) return;
+    el.dataset.sig = sig;
+    const roster = rosterOf(sq);
+    const zp = zonePlayersOf(sq);
+    const opts = (cur) => roster.map((p) => `<option value="${p.key}" ${p.key === cur ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("");
+    el.innerHTML = `<div class="lineup-box ${ok ? "ok" : ""}">
+      <div class="lineup-title">Who plays which zone?</div>
+      <div class="lineup-rows">
+        <label>⚡ Zone 1 <select id="qmZ1_${side}" class="form-control">${opts(zp.z1)}</select></label>
+        <label>🎯 Zone 2 <select id="qmZ2_${side}" class="form-control">${opts(zp.z2)}</select></label>
+        <label>🔐 Zone 3 <select id="qmZ3_${side}" class="form-control">${opts(zp.z3)}</select></label>
+      </div>
+      <button type="button" class="btn ${ok ? "btn-outline" : "btn-green"} btn-sm" style="width:100%;" onclick="qmConfirmLineup('${side}')">${
+        ok ? "✅ Lineup confirmed — tap to update" : `✅ Confirm: ${escapeHtml(sq.name)} is on Lane ${side}`
+      }</button>
+    </div>`;
+  });
+}
+
+async function qmConfirmLineup(side) {
+  const sq = z2LaneSquad(side);
+  if (!sq) return;
+  const zp = {
+    z1: $("qmZ1_" + side)?.value || zonePlayersOf(sq).z1,
+    z2: $("qmZ2_" + side)?.value || zonePlayersOf(sq).z2,
+    z3: $("qmZ3_" + side)?.value || zonePlayersOf(sq).z3
+  };
+  sq.zonePlayers = zp;
+  sq.lineupConfirmed = lineupSig(sq);
+  saveLocalState();
+  refreshAllViews();
+  if (db) await db.ref("squads/" + sq.id).update({ zonePlayers: zp, lineupConfirmed: sq.lineupConfirmed });
+  showToast(`✅ Lane ${side}: ${sq.name} confirmed (Z1 ${playerName(sq, zp.z1)}, Z2 ${playerName(sq, zp.z2)}, Z3 ${playerName(sq, zp.z3)}).`);
+}
+
+/* ---- Zone 1 referee: confirm the teams, which opens the buzzer ---- */
+function renderZ1Lineup() {
+  const box = $("refLineupBox");
+  if (!box) return;
+  const rows = ["A", "B"].map((side) => {
+    const sq = z2LaneSquad(side);
+    if (!sq) return `<div class="z1l-row"><b>Lane ${side}</b><span class="muted">No squad</span></div>`;
+    const zp = zonePlayersOf(sq);
+    const q = lineupOk(sq);
+    const c = z1Confirmed(sq);
+    return `<div class="z1l-row"><b>Lane ${side}</b><span>${escapeHtml(sq.id)} · ${escapeHtml(sq.name)}<br><small>⚡ Zone 1 player: <b>${escapeHtml(playerName(sq, zp.z1))}</b></small></span>
+      <span class="z1l-badge ${c ? "ok" : q ? "wait" : "no"}">${c ? "🟢 Buzzer open" : q ? "Queue ✅ · needs your OK" : "⏳ Queue not confirmed"}</span></div>`;
+  });
+  box.innerHTML =
+    `<div class="z1l-title">Teams in Zone 1 <small>(confirm these match the Queue Marshal's lineup)</small></div>${rows.join("")}
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+      <button type="button" class="btn btn-green btn-sm" style="flex:1;" onclick="confirmZ1Teams()">✅ Yes, these are the right teams — open the buzzer</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="lockZ1Teams()">🔒 Close buzzer</button>
+    </div>`;
+}
+
+async function confirmZ1Teams() {
+  const conf = {};
+  const problems = [];
+  ["A", "B"].forEach((side) => {
+    const sq = z2LaneSquad(side);
+    if (!sq) return;
+    if (!lineupOk(sq)) problems.push(`Lane ${side} isn't confirmed by the Queue Marshal yet`);
+    else conf[side] = sq.id + "#" + lineupSig(sq);
+  });
+  if (!Object.keys(conf).length) {
+    showToast(problems.length ? "⚠️ " + problems.join(" · ") : "No squads are playing in Lane A / B.");
+    return;
+  }
+  state.zone1.confirm = conf;
+  saveLocalState();
+  refreshAllViews();
+  if (db) await db.ref("zone1/confirm").set(conf);
+  showToast(
+    problems.length
+      ? `🟢 Buzzer open for ${Object.keys(conf).map((s) => "Lane " + s).join(" & ")} — ⚠️ ${problems.join(" · ")}`
+      : "🟢 Teams confirmed — Zone 1 buzzer is open for the Zone 1 players."
+  );
+}
+
+async function lockZ1Teams() {
+  state.zone1.confirm = {};
+  saveLocalState();
+  refreshAllViews();
+  if (db) await db.ref("zone1/confirm").remove();
+  showToast("🔒 Zone 1 buzzer closed.");
+}
+
+/* ---- Timer live / paused transitions re-evaluate every gate ---- */
+function onTimerLiveMaybeChanged() {
+  const live = timerLive();
+  if (live === timerWasLive) return;
+  timerWasLive = live;
+  renderMyTicket();
+  renderZone2Station();
+  z3Refresh();
+}
+
+/* ==========================================================================
+   ZONE 3: CODE-LOCK PUZZLES — only for the Zone 3 player, only while the clock runs,
+   scored automatically after every puzzle.
    ========================================================================== */
 const Z3_TOTAL = 5;
+const Z3_PTS = 20; // per puzzle cracked
+const Z3_ALL_BONUS = 25; // all five cracked -> max 125
+const Z3_WRONG = 3; // per wrong guess
 const Z3_ALL = (() => {
   const all = [];
   for (let a = 0; a < 10; a++)
@@ -3518,9 +3823,12 @@ const Z3_ALL = (() => {
       for (let c = 0; c < 10; c++) if (a !== b && b !== c && a !== c) all.push("" + a + b + c);
   return all;
 })();
-let z3 = null;
-let z3Tick = null;
+let z3 = { mode: "", squadId: "", puzzles: [], pr: { idx: 0, solved: 0, wrong: 0 }, deniedMsg: "", renderedIdx: -1, busy: false };
 let z3Prev = "screen-welcome";
+
+function calcZ3({ solved, wrong, all, first }) {
+  return Math.max(0, (solved || 0) * Z3_PTS + (all ? Z3_ALL_BONUS : 0) - (wrong || 0) * Z3_WRONG + (first ? 15 : 0));
+}
 
 function z3Feedback(g, s) {
   let r = 0;
@@ -3576,88 +3884,149 @@ function z3ClueText(c) {
   return p.join(", and ") + ".";
 }
 
-function z3Fmt(s) {
-  s = Math.max(0, Math.round(s));
-  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+function z3Denied(sq) {
+  if (!sq || sq.status !== "Playing") return "Zone 3 opens when your squad is called to a lane.";
+  if (!lineupOk(sq)) return "Waiting for the Queue Marshal to confirm your lineup.";
+  const key = myPlayerKey(sq);
+  if (!key) return "Pick who you are on your ticket first.";
+  const zp = zonePlayersOf(sq);
+  if (key !== zp.z3) return `Zone 3 is played by ${playerName(sq, zp.z3)} — hand the challenge to them.`;
+  return "";
 }
 
-function z3Points(ok, t, w) {
-  if (!ok) return 0;
-  return Math.max(4, 20 - 4 * w - Math.min(8, Math.floor(Math.max(0, t - 60) / 15)));
+function z3Progress() {
+  if (z3.mode === "squad") {
+    const raw = (state.squads[z3.squadId] && state.squads[z3.squadId].rawInputs) || {};
+    return { idx: raw.z3Idx || 0, solved: raw.z3Digits || 0, wrong: raw.z3Wrong || 0 };
+  }
+  return z3.pr;
 }
 
-function z3SaveProgress() {
-  if (!z3 || z3.mode !== "squad") return;
-  try {
-    localStorage.setItem(
-      "ws_z3_" + z3.seed,
-      JSON.stringify({ idx: z3.idx, results: z3.results, start: z3.start, wrong: z3.wrong, reported: z3.reported })
-    );
-  } catch {}
+function z3Gate() {
+  if (z3.mode === "practice") return "";
+  return timerGateMsg();
 }
 
 function openZone3(fromHub) {
   const cur = document.querySelector(".screen.active");
   z3Prev = fromHub === true ? "station-hub" : cur && cur.id !== "screen-zone3" ? cur.id : "screen-welcome";
-  const sq = mySquadId ? state.squads[mySquadId] : null;
-  const squadMode = !fromHub && sq && sq.status === "Playing";
-  const seed = squadMode ? "z3:" + sq.id : "practice:" + Math.random().toString(36).slice(2);
-  const rnd = z3Rng(seed);
-  z3 = {
-    mode: squadMode ? "squad" : "practice",
-    seed,
-    squadId: squadMode ? sq.id : "",
-    puzzles: Array.from({ length: Z3_TOTAL }, () => z3MakePuzzle(rnd)),
-    idx: 0,
-    results: [],
-    start: Date.now(),
-    wrong: 0,
-    reported: false
-  };
-  if (squadMode) {
-    try {
-      const saved = JSON.parse(localStorage.getItem("ws_z3_" + seed) || "null");
-      if (saved && Array.isArray(saved.results)) {
-        z3.idx = Math.min(saved.idx || 0, Z3_TOTAL - 1);
-        z3.results = saved.results;
-        z3.start = saved.start || Date.now();
-        z3.wrong = saved.wrong || 0;
-        z3.reported = !!saved.reported;
-      }
-    } catch {}
-  }
-  const note = $("z3ModeNote");
-  if (note) {
-    note.className = "z3-mode-note" + (squadMode ? " squad" : "");
-    note.textContent = squadMode
-      ? `✅ Playing as ${sq.name} — your result is sent to the scorekeeper when you finish. The physical lock is still checked in person.`
-      : "🧪 Practice mode — a random set of puzzles. (Your real squad set unlocks while you're Playing.)";
+  z3.renderedIdx = -1;
+  if (fromHub === true) {
+    z3.mode = "practice";
+    z3.squadId = "";
+    z3.puzzles = (() => {
+      const rnd = z3Rng("practice:" + Math.random());
+      return Array.from({ length: Z3_TOTAL }, () => z3MakePuzzle(rnd));
+    })();
+    z3.pr = { idx: 0, solved: 0, wrong: 0 };
+  } else {
+    const sq = mySquadId ? state.squads[mySquadId] : null;
+    const why = z3Denied(sq);
+    z3.squadId = sq ? sq.id : "";
+    if (why) {
+      z3.mode = "denied";
+      z3.deniedMsg = why;
+    } else {
+      z3.mode = "squad";
+      const rnd = z3Rng("z3:" + sq.id);
+      z3.puzzles = Array.from({ length: Z3_TOTAL }, () => z3MakePuzzle(rnd));
+    }
   }
   showScreen("screen-zone3");
   z3Render();
 }
 
 function closeZone3() {
-  clearInterval(z3Tick);
   if (isAdminSession && z3Prev === "station-hub") openAdminHub();
   else showScreen(z3Prev && z3Prev !== "screen-zone3" ? z3Prev : "screen-welcome");
 }
 
-function z3Render() {
-  const app = $("z3App");
-  if (!app || !z3) return;
-  clearInterval(z3Tick);
-  if (z3.results.length >= Z3_TOTAL) {
-    z3Summary();
+function z3Refresh() {
+  const scr = $("screen-zone3");
+  if (!scr || !scr.classList.contains("active")) return;
+  if (z3.mode === "practice") {
+    z3ApplyGate();
     return;
   }
-  const p = z3.puzzles[z3.idx];
-  z3.wrong = z3.wrong || 0;
-  app.innerHTML = `<div class="z3-bar"><span>Puzzle ${z3.idx + 1} of ${Z3_TOTAL}</span><span class="z3-timer" id="z3Tm">0:00</span></div>
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  const why = z3Denied(sq);
+  const prevMode = z3.mode;
+  if (why) {
+    if (prevMode !== "denied" || z3.deniedMsg !== why) {
+      z3.mode = "denied";
+      z3.deniedMsg = why;
+      z3Render();
+    }
+    return;
+  }
+  if (prevMode !== "squad") {
+    z3.mode = "squad";
+    z3.squadId = sq.id;
+    const rnd = z3Rng("z3:" + sq.id);
+    z3.puzzles = Array.from({ length: Z3_TOTAL }, () => z3MakePuzzle(rnd));
+    z3Render();
+    return;
+  }
+  if (z3Progress().idx !== z3.renderedIdx) z3Render();
+  else z3ApplyGate();
+}
+
+function z3ApplyGate() {
+  const msg = z3Gate();
+  const gm = $("z3GateMsg");
+  if (gm) {
+    gm.textContent = msg;
+    gm.style.display = msg ? "block" : "none";
+  }
+  ["z3d0", "z3d1", "z3d2", "z3Go", "z3Skip"].forEach((id) => {
+    const el = $(id);
+    if (el) el.disabled = !!msg;
+  });
+  const pt = $("z3PtsLive");
+  if (pt) {
+    const pr = z3Progress();
+    pt.textContent = `${pr.solved}/${Z3_TOTAL} cracked · ${z3.mode === "squad" ? (state.squads[z3.squadId] || {}).z3 || 0 : calcZ3({ solved: pr.solved, wrong: pr.wrong, all: pr.solved >= Z3_TOTAL })} pts`;
+  }
+}
+
+function z3Render() {
+  const app = $("z3App");
+  const note = $("z3ModeNote");
+  if (!app) return;
+  if (z3.mode === "denied") {
+    if (note) {
+      note.className = "z3-mode-note";
+      note.textContent = "🔒 Zone 3 is locked for you right now";
+    }
+    app.innerHTML = `<div class="z3-gate-msg" style="display:block;">${escapeHtml(z3.deniedMsg)}</div>`;
+    z3.renderedIdx = -1;
+    return;
+  }
+  const sq = z3.mode === "squad" ? state.squads[z3.squadId] : null;
+  if (note) {
+    note.className = "z3-mode-note" + (z3.mode === "squad" ? " squad" : "");
+    note.textContent =
+      z3.mode === "squad"
+        ? `✅ ${sq ? sq.name : "Your squad"} · every puzzle you crack scores automatically while the clock is running.`
+        : "🧪 Practice mode (staff) — no scoring, no clock needed.";
+  }
+  const pr = z3Progress();
+  z3.renderedIdx = pr.idx;
+  if (pr.idx >= Z3_TOTAL) {
+    const pts = z3.mode === "squad" ? (sq && sq.z3) || 0 : calcZ3({ solved: pr.solved, wrong: pr.wrong, all: pr.solved >= Z3_TOTAL });
+    app.innerHTML = `<p class="z3-grade">${pr.solved >= Z3_TOTAL ? "🔓 5 / 5" : pr.solved + " / " + Z3_TOTAL}</p>
+      <p class="z3-score">${pr.solved >= Z3_TOTAL ? "Maximum score — every lock cracked!" : "Zone 3 finished."} · <b>${pts} pts</b> · ${pr.wrong} wrong guess(es)</p>
+      ${z3.mode === "practice" ? `<button type="button" class="btn btn-primary" style="width:100%;" onclick="openZone3(true)">Practice again</button>` : ""}`;
+    return;
+  }
+  const p = z3.puzzles[pr.idx];
+  app.innerHTML = `<div class="z3-bar"><span>Puzzle ${pr.idx + 1} of ${Z3_TOTAL}</span><span class="z3-timer" id="z3Tm">${formatTime(getRemainingSeconds())}</span></div>
+  <div class="z3-pts" id="z3PtsLive"></div>
   <ul class="z3-clues">${p.clues.map((c) => `<li><span class="z3-g">${c.g}</span><span class="z3-t">${z3ClueText(c)}</span></li>`).join("")}</ul>
   <div class="z3-dials">${[0, 1, 2].map((i) => `<input id="z3d${i}" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Digit ${i + 1}">`).join("")}</div>
+  <div id="z3GateMsg" class="z3-gate-msg"></div>
   <p class="z3-msg" id="z3Msg"></p>
-  <div class="z3-row"><button type="button" class="btn btn-ghost" id="z3Giveup">Give up</button><button type="button" class="btn btn-primary" id="z3Go">Unlock</button></div>`;
+  <div class="z3-row"><button type="button" class="btn btn-ghost" id="z3Skip">Skip</button><button type="button" class="btn btn-primary" id="z3Go">Unlock</button></div>`;
   const ds = [0, 1, 2].map((i) => $("z3d" + i));
   ds.forEach((d, i) => {
     d.addEventListener("input", () => {
@@ -3669,19 +4038,40 @@ function z3Render() {
       if (e.key === "Enter") z3Check();
     });
   });
-  ds[0].focus();
-  if (!z3.start || z3.start > Date.now()) z3.start = Date.now();
-  z3Tick = setInterval(() => {
-    const el = $("z3Tm");
-    if (el && z3) el.textContent = z3Fmt((Date.now() - z3.start) / 1000);
-    else clearInterval(z3Tick);
-  }, 250);
   $("z3Go").onclick = z3Check;
-  $("z3Giveup").onclick = () => z3Finish(false, true);
+  $("z3Skip").onclick = () => z3Record({ skip: true });
+  z3ApplyGate();
+  if (!z3Gate()) ds[0].focus();
+}
+
+async function z3Record({ solved, wrong, skip }) {
+  if (z3.busy) return;
+  z3.busy = true;
+  try {
+    const pr = z3Progress();
+    const next = {
+      idx: pr.idx + (solved || skip ? 1 : 0),
+      solved: pr.solved + (solved ? 1 : 0),
+      wrong: pr.wrong + (wrong ? 1 : 0)
+    };
+    if (z3.mode === "squad") {
+      const sq = state.squads[z3.squadId];
+      if (!sq) return;
+      const all = next.solved >= Z3_TOTAL;
+      const pts = calcZ3({ solved: next.solved, wrong: next.wrong, all, first: !!(sq.rawInputs && sq.rawInputs.z3First) });
+      await zPatch(sq, { z3Idx: next.idx, z3Digits: next.solved, z3Wrong: next.wrong, z3Unlocked: all }, "z3", pts);
+      if (solved) showToast(all ? `🔓 All 5 cracked! Zone 3 = ${pts} pts` : `🔓 Cracked! Zone 3 = ${pts} pts`);
+    } else {
+      z3.pr = next;
+    }
+  } finally {
+    z3.busy = false;
+  }
+  z3Render();
 }
 
 function z3Check() {
-  if (!z3) return;
+  if (z3.busy || z3Gate()) return;
   const code = [0, 1, 2].map((i) => $("z3d" + i)?.value || "").join("");
   const msg = $("z3Msg");
   if (!msg) return;
@@ -3690,86 +4080,67 @@ function z3Check() {
     msg.textContent = "Enter all three digits.";
     return;
   }
-  const secret = z3.puzzles[z3.idx].secret;
+  const pr = z3Progress();
+  const secret = z3.puzzles[pr.idx].secret;
   if (code === secret) {
-    z3Finish(true, false);
+    z3Record({ solved: true });
     return;
   }
-  z3.wrong++;
   const [r, w] = z3Feedback(code, secret);
   msg.className = "z3-msg bad";
-  msg.textContent = `${code}: ${r + w} of 3 digits correct (${r} in the right place, ${w} in the wrong place). Try again.`;
+  msg.textContent = `${code}: ${r + w} of 3 digits correct (${r} in the right place, ${w} in the wrong place). −${Z3_WRONG} pts`;
   [0, 1, 2].forEach((i) => ($("z3d" + i).value = ""));
   $("z3d0").focus();
-  z3SaveProgress();
-}
-
-function z3Finish(ok, gaveUp) {
-  clearInterval(z3Tick);
-  const t = Math.round((Date.now() - z3.start) / 1000);
-  const code = z3.puzzles[z3.idx].secret;
-  z3.results.push({ ok, t, w: z3.wrong, pts: z3Points(ok, t, z3.wrong), code });
-  const r = z3.results[z3.results.length - 1];
-  const last = z3.results.length >= Z3_TOTAL;
-  z3.wrong = 0;
-  z3.start = Date.now();
-  if (!last) z3.idx = z3.results.length;
-  z3SaveProgress();
-  $("z3App").innerHTML = `<div class="z3-resultcard">
-    <p class="z3-grade" style="font-size:2.4rem;color:var(${ok ? "--xmas-green" : "--xmas-red"});">${ok ? "Unlocked! 🔓" : gaveUp ? "Gave up" : "Locked"}</p>
-    <p class="z3-score">Code: <b>${code}</b> · Time ${z3Fmt(t)} · +${r.pts} pts</p>
-    <button type="button" class="btn btn-primary" style="width:100%;" id="z3Next">${last ? "See final grade" : "Next puzzle"}</button></div>`;
-  $("z3Next").onclick = () => {
-    z3.start = Date.now();
-    z3SaveProgress();
-    z3Render();
-  };
-}
-
-async function z3Summary() {
-  const res = z3.results;
-  const pts = res.reduce((a, r) => a + r.pts, 0);
-  const tt = res.reduce((a, r) => a + r.t, 0);
-  const solved = res.filter((r) => r.ok).length;
-  const wrong = res.reduce((a, r) => a + r.w, 0);
-  const g = pts >= 90 ? "A" : pts >= 80 ? "B" : pts >= 70 ? "C" : pts >= 60 ? "D" : "F";
-  $("z3App").innerHTML = `<p class="z3-grade">${g}</p><p class="z3-score">${pts} / ${Z3_TOTAL * 20} points · total time ${z3Fmt(tt)}</p>
-  <div style="overflow-x:auto;"><table class="z3-table"><tr><th>#</th><th>Code</th><th>Result</th><th>Time</th><th>Wrong</th><th>Pts</th></tr>
-  ${res.map((r, i) => `<tr><td>${i + 1}</td><td>${r.code}</td><td style="color:var(${r.ok ? "--xmas-green" : "--xmas-red"});font-weight:700;">${r.ok ? "Solved" : "Missed"}</td><td>${z3Fmt(r.t)}</td><td>${r.w}</td><td>${r.pts}</td></tr>`).join("")}</table></div>
-  <p style="color:var(--text-muted);font-size:0.82rem;margin:10px 0;">Each puzzle is worth 20 points: −4 per wrong guess, and a small penalty after 60 seconds.</p>
-  ${z3.mode === "squad" ? `<p id="z3Sent" class="z3-mode-note squad">📨 Result sent to the scorekeeper.</p>` : `<button type="button" class="btn btn-primary" style="width:100%;" onclick="openZone3()">Play again with new puzzles</button>`}`;
-  if (z3.mode === "squad" && !z3.reported) {
-    z3.reported = true;
-    z3SaveProgress();
-    const sq = state.squads[z3.squadId];
-    if (sq) {
-      const report = { solved, total: Z3_TOTAL, wrong, sec: tt, pts, at: getNowMs() };
-      sq.z3Report = report;
-      saveLocalState();
-      try {
-        if (db) await db.ref("squads/" + sq.id + "/z3Report").set(report);
-      } catch {
-        const el = $("z3Sent");
-        if (el) el.textContent = "⚠️ Couldn't send the result — tell the scorekeeper your score.";
-      }
+  z3Record({ wrong: true }).then(() => {
+    // keep the hint visible after the re-render
+    const m = $("z3Msg");
+    if (m && z3.mode !== "denied") {
+      m.className = "z3-msg bad";
+      m.textContent = `${code}: ${r + w} of 3 digits correct (${r} in the right place, ${w} in the wrong place). −${Z3_WRONG} pts`;
     }
-  }
+  });
 }
 
 function renderTicketZ3Panel() {
   const panel = $("ticketZ3Panel");
   if (!panel) return;
   const sq = mySquadId ? state.squads[mySquadId] : null;
-  panel.style.display = sq && sq.status === "Playing" ? "block" : "none";
+  const show = !!sq && sq.status === "Playing";
+  panel.style.display = show ? "block" : "none";
+  if (show) {
+    const zp = zonePlayersOf(sq);
+    setText("ticketZ3Who", lineupOk(sq) ? `Zone 3 player: ${playerName(sq, zp.z3)}` : "Lineup not confirmed yet");
+  }
+}
+
+/* One helper for every automatic score write (Zone 2 stop, Zone 3 puzzles). */
+async function zPatch(sq, rawPatch, key, pts) {
+  sq.rawInputs = { ...(sq.rawInputs || {}) };
+  const upd = {};
+  Object.keys(rawPatch).forEach((k) => {
+    if (rawPatch[k] === null) delete sq.rawInputs[k];
+    else sq.rawInputs[k] = rawPatch[k];
+    upd["rawInputs/" + k] = rawPatch[k];
+  });
+  if (key && typeof pts === "number") {
+    sq[key] = pts;
+    upd[key] = pts;
+    sq.total = (sq.z1 || 0) + (sq.z2 || 0) + (sq.z3 || 0) + (sq.bonus || 0);
+    upd.total = sq.total;
+  }
+  saveLocalState();
+  refreshAllViews();
+  if (db) await db.ref("squads/" + sq.id).update(upd);
 }
 
 function showZ3Report(prefix, sq) {
   const el = $(prefix + "_Z3Report");
   if (!el) return;
-  const r = sq && sq.z3Report;
-  el.textContent = r
-    ? `📲 Phone puzzle report: ${r.solved}/${r.total} solved · ${r.wrong} wrong guess(es) · ${z3Fmt(r.sec)} total`
-    : "";
+  const raw = (sq && sq.rawInputs) || {};
+  el.textContent =
+    typeof raw.z3Idx === "number"
+      ? `📲 Auto-scored from the Zone 3 player's phone: ${raw.z3Digits || 0}/${Z3_TOTAL} cracked · ${raw.z3Wrong || 0} wrong guess(es)`
+      : "";
 }
 
 
@@ -3863,6 +4234,11 @@ Object.assign(window, {
   z2UndoStop,
   openZone3,
   closeZone3,
+  chooseMyPlayer,
+  changeMyPlayer,
+  qmConfirmLineup,
+  confirmZ1Teams,
+  lockZ1Teams,
   saveAdminFirebaseConfig,
   clearAdminFirebaseConfig,
   loadDemoSquads,
