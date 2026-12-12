@@ -1282,3 +1282,10 @@ th {
 .z3-gate-msg { display: none; text-align: center; font-weight: 800; padding: 12px; margin: 0 0 12px; border-radius: var(--radius-md); background: var(--xmas-gold-soft); color: var(--xmas-gold-text); }
 .z3-pts { font-size: 0.84rem; font-weight: 800; color: var(--xmas-green); margin: -4px 0 10px; }
 .z3-dials input:disabled, .z3-row .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.z3-sealed { text-align: center; color: var(--text-muted); font-weight: 700; padding: 26px 12px; border: 2px dashed var(--border-input); border-radius: var(--radius-lg); }
+.rank-box { text-align: center; background: var(--ieee-blue-light); border: 1px solid var(--ieee-blue-border); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 14px; }
+.rank-label { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.rank-num { font-family: 'Space Grotesk', sans-serif; font-size: 3rem; font-weight: 800; color: var(--ieee-blue-dark); line-height: 1.1; }
+.rank-num small { font-size: 1rem; font-weight: 700; color: var(--text-muted); }
+.rank-sub { font-size: 0.84rem; color: var(--text-secondary); font-weight: 600; }
