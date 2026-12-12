@@ -331,6 +331,8 @@
         🔒 Zone 1 and Zone 3 unlock for the right player once your squad is called to a lane, the lineup is confirmed, and the 2:00 clock is running.
       </div>
 
+      <div id="ticketRankBox" class="rank-box" style="display:none;"></div>
+
       <!-- Who am I + zone assignments (set by the Queue Marshal) -->
       <div id="ticketRolesBox" class="roles-box" style="display:none;"></div>
 
@@ -885,7 +887,7 @@
             <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('A', 'correct', 1, true)">✅ Correct (+15) &amp; Next Q</button>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
               <button type="button" class="btn btn-red z1-tap-btn" onclick="applyZone1Tap('A', 'wrong', 1, false)">❌ Wrong (-5)</button>
-              <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('A', 'steal', 1, true)">⚡ Steal (+10)</button>
+              <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('A', 'steal', 1, true)">⚡ Steal (+10 · other lane −5)</button>
             </div>
           </div>
 
@@ -917,7 +919,7 @@
             <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('B', 'correct', 1, true)">✅ Correct (+15) &amp; Next Q</button>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
               <button type="button" class="btn btn-red z1-tap-btn" onclick="applyZone1Tap('B', 'wrong', 1, false)">❌ Wrong (-5)</button>
-              <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('B', 'steal', 1, true)">⚡ Steal (+10)</button>
+              <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('B', 'steal', 1, true)">⚡ Steal (+10 · other lane −5)</button>
             </div>
           </div>
 
