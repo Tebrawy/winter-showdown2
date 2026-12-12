@@ -83,11 +83,6 @@
           </button>
         </div>
 
-        <div style="margin-top:12px;">
-          <button class="btn btn-ghost btn-sm" onclick="openZone1BuzzerPad()">
-            🔔 Zone 1 Arena Buzzer Pad
-          </button>
-        </div>
       </div>
 
       <!-- What's Happening -->
@@ -110,7 +105,6 @@
             <div class="info-icon">🔐</div>
             <h3 id="zone3Title">Zone 3 · Code Cracker</h3>
             <p id="zone3Desc">Decode the final lock before the 2:00 buzzer sounds to claim massive completion bonuses.</p>
-            <button type="button" class="btn btn-outline btn-xs" style="margin-top:10px;" onclick="openZone3()">🔐 Try the puzzles</button>
           </div>
         </div>
       </div>
@@ -334,8 +328,11 @@
       </div>
 
       <div id="ticketBuzzerLockedNotice" class="ticket-locked-notice">
-        🔒 Your Zone 1 buzzer unlocks automatically when your squad is <strong>On Deck</strong> or <strong>Playing</strong>.
+        🔒 Zone 1 and Zone 3 unlock for the right player once your squad is called to a lane, the lineup is confirmed, and the 2:00 clock is running.
       </div>
+
+      <!-- Who am I + zone assignments (set by the Queue Marshal) -->
+      <div id="ticketRolesBox" class="roles-box" style="display:none;"></div>
 
       <!-- Live Zone 1 Buzzer Panel (Automatically shown when Squad is Playing in Arena) -->
       <div id="ticketZ1BuzzerPanel" class="z1-buzzer-panel" style="display:none;">
@@ -352,7 +349,9 @@
       <!-- Zone 3 shortcut (shown while the squad is Playing) -->
       <div id="ticketZ3Panel" class="z3-ticket-panel" style="display:none;">
         <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--ieee-blue);margin-bottom:8px;">🔐 Zone 3 · Code Cracker</div>
+        <div id="ticketZ3Who" style="font-size:0.84rem;font-weight:700;color:var(--text-secondary);margin-bottom:8px;"></div>
         <button type="button" class="btn btn-primary" style="width:100%;" onclick="openZone3()">Open my Zone 3 puzzles</button>
+        <div style="font-size:0.74rem;color:var(--text-muted);margin-top:6px;">Only the Zone 3 player can play, and only while the 2:00 clock is running.</div>
       </div>
 
       <div class="ticket-card">
@@ -585,12 +584,14 @@
           <div id="qmLaneA" style="font-weight:800;color:var(--ieee-blue-dark);margin-top:4px;">Empty</div>
           <div id="qmLaneASub" style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px;"></div>
           <div id="qmLaneAActions" style="display:none;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px;"></div>
+          <div id="qmLaneALineup" style="display:none;margin-top:10px;text-align:left;"></div>
         </div>
         <div class="lane-box" id="qmLaneBCard">
           <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Lane B (Active)</div>
           <div id="qmLaneB" style="font-weight:800;color:var(--ieee-blue-dark);margin-top:4px;">Empty</div>
           <div id="qmLaneBSub" style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px;"></div>
           <div id="qmLaneBActions" style="display:none;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px;"></div>
+          <div id="qmLaneBLineup" style="display:none;margin-top:10px;text-align:left;"></div>
         </div>
       </div>
 
@@ -658,6 +659,9 @@
           <h2 class="section-title">⚡ Zone 1 · Referee Buzzer &amp; Trivia Q&amp;A</h2>
           <span style="font-size:0.76rem;font-weight:700;color:var(--xmas-red);">🔒 Visible to Referee &amp; Z1 Scorer Only</span>
         </div>
+
+        <!-- Team confirmation: the buzzer stays closed until the Zone 1 referee confirms the teams -->
+        <div id="refLineupBox" class="z1-lineup-box"></div>
 
         <!-- Live Buzzer Lockout Bar -->
         <div id="refBuzzerBar" class="buzzer-status-bar">
@@ -1048,17 +1052,17 @@
                       <input type="number" id="skA_Z3Sec" class="form-control" value="0" min="0" max="120" oninput="recalcDualPreview('A')" />
                     </div>
                     <div>
-                      <label class="form-label" style="font-size:0.76rem;">Digits (+15)</label>
-                      <input type="number" id="skA_Z3Digits" class="form-control" value="0" min="0" max="6" oninput="recalcDualPreview('A')" />
+                      <label class="form-label" style="font-size:0.76rem;">Puzzles cracked (+20)</label>
+                      <input type="number" id="skA_Z3Digits" class="form-control" value="0" min="0" max="5" oninput="recalcDualPreview('A')" />
                     </div>
                     <div>
-                      <label class="form-label" style="font-size:0.76rem;">Wrong (-5)</label>
+                      <label class="form-label" style="font-size:0.76rem;">Wrong guesses (-3)</label>
                       <input type="number" id="skA_Z3Wrong" class="form-control" value="0" min="0" oninput="recalcDualPreview('A')" />
                     </div>
                   </div>
                   <div style="display:flex;gap:14px;margin-top:8px;font-size:0.8rem;font-weight:600;flex-wrap:wrap;">
-                    <label><input type="checkbox" id="skA_Z3Unlocked" onchange="recalcDualPreview('A')" /> Unlocked (+15)</label>
-                    <label><input type="checkbox" id="skA_Z3First" onchange="handleMutualExclusiveCheck('A', 'Z3First')" /> First to Crack (+15)</label>
+                    <label><input type="checkbox" id="skA_Z3Unlocked" onchange="recalcDualPreview('A')" /> All 5 cracked (+25)</label>
+                    <label><input type="checkbox" id="skA_Z3First" onchange="handleMutualExclusiveCheck('A', 'Z3First')" /> First to finish Zone 3 (+15)</label>
                   </div>
                 </div>
 
@@ -1142,17 +1146,17 @@
                       <input type="number" id="skB_Z3Sec" class="form-control" value="0" min="0" max="120" oninput="recalcDualPreview('B')" />
                     </div>
                     <div>
-                      <label class="form-label" style="font-size:0.76rem;">Digits (+15)</label>
-                      <input type="number" id="skB_Z3Digits" class="form-control" value="0" min="0" max="6" oninput="recalcDualPreview('B')" />
+                      <label class="form-label" style="font-size:0.76rem;">Puzzles cracked (+20)</label>
+                      <input type="number" id="skB_Z3Digits" class="form-control" value="0" min="0" max="5" oninput="recalcDualPreview('B')" />
                     </div>
                     <div>
-                      <label class="form-label" style="font-size:0.76rem;">Wrong (-5)</label>
+                      <label class="form-label" style="font-size:0.76rem;">Wrong guesses (-3)</label>
                       <input type="number" id="skB_Z3Wrong" class="form-control" value="0" min="0" oninput="recalcDualPreview('B')" />
                     </div>
                   </div>
                   <div style="display:flex;gap:14px;margin-top:8px;font-size:0.8rem;font-weight:600;flex-wrap:wrap;">
-                    <label><input type="checkbox" id="skB_Z3Unlocked" onchange="recalcDualPreview('B')" /> Unlocked (+15)</label>
-                    <label><input type="checkbox" id="skB_Z3First" onchange="handleMutualExclusiveCheck('B', 'Z3First')" /> First to Crack (+15)</label>
+                    <label><input type="checkbox" id="skB_Z3Unlocked" onchange="recalcDualPreview('B')" /> All 5 cracked (+25)</label>
+                    <label><input type="checkbox" id="skB_Z3First" onchange="handleMutualExclusiveCheck('B', 'Z3First')" /> First to finish Zone 3 (+15)</label>
                   </div>
                 </div>
 
@@ -1246,17 +1250,17 @@
                 <input type="number" id="skOld_Z3Sec" class="form-control" value="0" min="0" max="120" oninput="recalcOldPreview()" />
               </div>
               <div>
-                <label class="form-label">Digits (+15)</label>
-                <input type="number" id="skOld_Z3Digits" class="form-control" value="0" min="0" max="6" oninput="recalcOldPreview()" />
+                <label class="form-label">Puzzles cracked (+20)</label>
+                <input type="number" id="skOld_Z3Digits" class="form-control" value="0" min="0" max="5" oninput="recalcOldPreview()" />
               </div>
               <div>
-                <label class="form-label">Wrong (-5)</label>
+                <label class="form-label">Wrong guesses (-3)</label>
                 <input type="number" id="skOld_Z3Wrong" class="form-control" value="0" min="0" oninput="recalcOldPreview()" />
               </div>
             </div>
             <div style="display:flex;gap:18px;margin-top:10px;font-size:0.86rem;font-weight:600;">
-              <label><input type="checkbox" id="skOld_Z3Unlocked" onchange="recalcOldPreview()" /> Full Code Unlocked (+15)</label>
-              <label><input type="checkbox" id="skOld_Z3First" onchange="recalcOldPreview()" /> First to Crack (+15)</label>
+              <label><input type="checkbox" id="skOld_Z3Unlocked" onchange="recalcOldPreview()" /> Full Code All 5 cracked (+25)</label>
+              <label><input type="checkbox" id="skOld_Z3First" onchange="recalcOldPreview()" /> First to finish Zone 3 (+15)</label>
             </div>
           </div>
 
