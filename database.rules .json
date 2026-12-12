@@ -1,0 +1,72 @@
+{
+  "rules": {
+    ".read": "auth != null",
+    "eventInfo": {
+      ".write": "auth != null",
+      ".validate": "newData.hasChildren(['title', 'meta', 'about'])"
+    },
+    "squads": {
+      ".write": "auth != null",
+      "$squadId": {
+        ".validate": "newData.hasChildren(['id', 'name', 'captain', 'status']) && newData.child('id').val() === $squadId",
+        "id": {
+          ".validate": "newData.isString()"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "captain": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'Waiting' || newData.val() === 'OnDeck' || newData.val() === 'Playing' || newData.val() === 'Finished' || newData.val() === 'Scored')"
+        },
+        "lane": {
+          ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'Lane A' || newData.val() === 'Lane B')"
+        },
+        "size": {
+          ".validate": "newData.isString() && (newData.val() === 'Solo' || newData.val() === 'Duo' || newData.val() === 'Trio')"
+        },
+        "z1": {
+          ".validate": "newData.isNumber()"
+        },
+        "z2": {
+          ".validate": "newData.isNumber()"
+        },
+        "z3": {
+          ".validate": "newData.isNumber()"
+        },
+        "bonus": {
+          ".validate": "newData.isNumber()"
+        },
+        "total": {
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "timer": {
+      ".write": "auth != null",
+      ".validate": "newData.hasChildren(['durationSec', 'remainingSec', 'running'])",
+      "running": {
+        ".validate": "newData.isBoolean()"
+      }
+    },
+    "zone1": {
+      ".write": "auth != null",
+      "buzzer": {
+        "lockedSide": {
+          ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'A' || newData.val() === 'B')"
+        }
+      },
+      "questionsCustom": {
+        ".validate": "newData.isBoolean()"
+      }
+    },
+    "zone1Images": {
+      ".write": "auth != null",
+      "$qid": {
+        ".validate": "newData.isString() && newData.val().length <= 400000"
+      }
+    }
+  }
+}

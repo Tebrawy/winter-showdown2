@@ -28,7 +28,7 @@ const DEFAULT_EVENT_INFO = {
   rewardBonus: "Special holiday giveaways throughout the event!"
 };
 
-const DEFAULT_Z1_QUESTIONS = [
+const LEGACY_Z1_QUESTIONS = [
   { q: "What does CPU stand for?", a: "Central Processing Unit" },
   { q: "Which planet in our solar system has the most moons?", a: "Saturn" },
   { q: "In binary, what is the decimal number 10?", a: "1010" },
@@ -50,6 +50,12 @@ const DEFAULT_Z1_QUESTIONS = [
   { q: "Which continent has the most countries?", a: "Africa" },
   { q: "What does RAM stand for?", a: "Random Access Memory" }
 ];
+
+// The shipped trivia bank (trivia-data.js). Falls back to the old 20 questions if that file is missing.
+const DEFAULT_Z1_QUESTIONS =
+  Array.isArray(window.TRIVIA_BANK) && window.TRIVIA_BANK.length
+    ? window.TRIVIA_BANK.map((x) => ({ ...x }))
+    : LEGACY_Z1_QUESTIONS;
 
 /* ==========================================================================
    1. APPLICATION STATE
@@ -79,16 +85,38 @@ let state = {
   },
   zone1: {
     questions: DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
+    questionsCustom: false,
     currentQIndex: 0,
     revealed: true,
+    used: {},
     buzzer: {
       lockedSide: "",
       squadId: "",
       squadName: "",
       buzzedAtMs: 0
     }
-  }
+  },
+  zone1Images: {}
 };
+
+// Build zone1 state from a remote/local snapshot. The shipped bank is used unless the admin saved a custom one.
+function buildZone1State(val) {
+  const custom = val.questionsCustom === true && Array.isArray(val.questions) && val.questions.length;
+  return {
+    questions: custom ? val.questions : DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
+    questionsCustom: !!custom,
+    currentQIndex: typeof val.currentQIndex === "number" ? val.currentQIndex : 0,
+    revealed: val.revealed !== false,
+    used: val.used && typeof val.used === "object" ? val.used : {},
+    buzzer: {
+      lockedSide: "",
+      squadId: "",
+      squadName: "",
+      buzzedAtMs: 0,
+      ...(val.buzzer || {})
+    }
+  };
+}
 
 let mySquadId = localStorage.getItem(MY_SQUAD_KEY) || "";
 
@@ -340,27 +368,14 @@ async function initFirebaseConnection() {
 
     fbListen("zone1", (snap) => {
       if (snap.exists()) {
-        const val = snap.val();
-        state.zone1 = {
-          questions:
-            Array.isArray(val.questions) && val.questions.length
-              ? val.questions
-              : DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
-          currentQIndex: typeof val.currentQIndex === "number" ? val.currentQIndex : 0,
-          revealed: val.revealed !== false,
-          buzzer: {
-            lockedSide: "",
-            squadId: "",
-            squadName: "",
-            buzzedAtMs: 0,
-            ...(val.buzzer || {})
-          }
-        };
+        state.zone1 = buildZone1State(snap.val());
         saveLocalState();
         handleZone1BuzzerSideEffect();
         refreshAllViews();
       } else {
-        db.ref("zone1").set(state.zone1).catch(() => {});
+        // Seed only the live-game fields; the question bank ships with the site.
+        const { currentQIndex, revealed, buzzer } = state.zone1;
+        db.ref("zone1").set({ currentQIndex, revealed, buzzer }).catch(() => {});
       }
     });
   } catch (err) {
@@ -391,23 +406,11 @@ function loadLocalState() {
       state.squads = parsed.squads || {};
       state.timer = { ...state.timer, ...(parsed.timer || {}) };
       if (parsed.zone1) {
-        state.zone1 = {
-          questions:
-            Array.isArray(parsed.zone1.questions) && parsed.zone1.questions.length
-              ? parsed.zone1.questions
-              : DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x })),
-          currentQIndex:
-            typeof parsed.zone1.currentQIndex === "number" ? parsed.zone1.currentQIndex : 0,
-          revealed: parsed.zone1.revealed !== false,
-          buzzer: {
-            lockedSide: "",
-            squadId: "",
-            squadName: "",
-            buzzedAtMs: 0,
-            ...(parsed.zone1.buzzer || {})
-          }
-        };
+        state.zone1 = buildZone1State(parsed.zone1);
       }
+      try {
+        state.zone1Images = JSON.parse(localStorage.getItem("ws_z1_images") || "{}") || {};
+      } catch {}
     } catch {}
   }
   refreshAllViews();
@@ -415,7 +418,9 @@ function loadLocalState() {
 
 function saveLocalState() {
   try {
-    localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify(state));
+    const { zone1Images, ...rest } = state;
+    void zone1Images;
+    localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify(rest));
   } catch {}
 }
 
@@ -436,6 +441,8 @@ function refreshAllViews() {
   updateActiveLanesUI();
   renderZone1RefereePanel();
   renderZone1LiveStation();
+  renderZone2Station();
+  renderTicketZ3Panel();
   populateScorekeeperDropdowns();
   renderAdminPanel();
   syncAdminHubFab();
@@ -526,7 +533,13 @@ function populateAdminEditor() {
   setVal("edReward3", info.reward3);
   setVal("edRewardBonus", info.rewardBonus);
 
-  const qLines = (state.zone1.questions || []).map((item) => `${item.q} | ${item.a}`).join("\n");
+  const qLines = (state.zone1.questions || [])
+    .map((item) =>
+      [String(item.q).replace(/\n/g, "↵"), String(item.a).replace(/\n/g, "↵"), item.cat || "", item.img || ""]
+        .join(" | ")
+        .replace(/( \| )+$/, "")
+    )
+    .join("\n");
   setVal("edZ1QuestionsText", qLines);
 
   const currentCfg = resolveFirebaseConfig();
@@ -566,40 +579,45 @@ async function saveZone1QuestionBank() {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+  // Line format:  Question | Answer | Category (optional) | Image link (optional)   — use ↵ for a line break
   const parsed = lines
     .map((line) => {
-      const parts = line.split("|");
-      return {
-        q: (parts[0] || "").trim(),
-        a: (parts.slice(1).join("|") || "—").trim()
-      };
+      const parts = line.split("|").map((x) => x.trim());
+      const item = { q: (parts[0] || "").replace(/↵/g, "\n"), a: (parts[1] || "—").replace(/↵/g, "\n") };
+      if (parts[2]) item.cat = parts[2];
+      if (parts[3] && /^https?:\/\//i.test(parts[3])) item.img = parts[3];
+      return item;
     })
     .filter((item) => item.q);
 
   if (!parsed.length) {
-    showToast("⚠️ Enter at least one question in 'Question | Answer' format.");
+    showToast("⚠️ Enter at least one question in 'Question | Answer | Category' format.");
     return;
   }
   state.zone1.questions = parsed;
+  state.zone1.questionsCustom = true;
   state.zone1.currentQIndex = 0;
+  state.zone1.used = {};
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await db.ref("zone1").update({ questions: parsed, currentQIndex: 0 });
+    await db.ref("zone1").update({ questions: parsed, questionsCustom: true, currentQIndex: 0, used: null });
   }
   showToast(`✅ Saved ${parsed.length} Zone 1 trivia questions!`);
 }
 
 async function resetDefaultZone1Questions() {
   state.zone1.questions = DEFAULT_Z1_QUESTIONS.map((x) => ({ ...x }));
+  state.zone1.questionsCustom = false;
   state.zone1.currentQIndex = 0;
+  state.zone1.used = {};
   populateAdminEditor();
   saveLocalState();
   refreshAllViews();
   if (db) {
-    await db.ref("zone1").update({ questions: state.zone1.questions, currentQIndex: 0 });
+    await db.ref("zone1").update({ questions: null, questionsCustom: false, currentQIndex: 0, used: null });
   }
-  showToast("↺ Default Zone 1 questions restored.");
+  showToast(`↺ Default bank restored (${state.zone1.questions.length} questions).`);
 }
 
 /* ==========================================================================
@@ -1190,9 +1208,15 @@ function switchStaffStation(role, fromHub) {
   } else if (role === "referee") {
     updateActiveLanesUI();
     syncRefClockUI();
+    ensureZ1ImagesListener();
     renderZone1RefereePanel();
     showScreen("station-referee");
+  } else if (role === "zone2") {
+    renderZone2Station();
+    syncRefClockUI();
+    showScreen("station-zone2");
   } else if (role === "zone1") {
+    ensureZ1ImagesListener();
     renderZone1LiveStation();
     showScreen("station-zone1");
   } else if (role === "scorekeeper") {
@@ -1742,28 +1766,6 @@ async function resetZone1Buzzer() {
   showToast("🔓 Zone 1 Buzzer reset & open!");
 }
 
-async function stepZ1Question(delta, alsoResetBuzzer = false) {
-  const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
-  const total = list.length || 1;
-  let nextIdx = (state.zone1.currentQIndex + delta) % total;
-  if (nextIdx < 0) nextIdx += total;
-
-  state.zone1.currentQIndex = nextIdx;
-  state.zone1.revealed = true;
-  if (alsoResetBuzzer) {
-    state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
-  }
-  saveLocalState();
-  refreshAllViews();
-  if (db) {
-    await db.ref("zone1").update({
-      currentQIndex: nextIdx,
-      revealed: true,
-      ...(alsoResetBuzzer ? { buzzer: state.zone1.buzzer } : {})
-    });
-  }
-}
-
 async function toggleZ1QuestionReveal() {
   const nextRev = !state.zone1.revealed;
   state.zone1.revealed = nextRev;
@@ -1795,11 +1797,11 @@ function renderZone1RefereePanel() {
     if (bzText) bzText.textContent = "🟢 Buzzer Open — Waiting for players...";
   }
 
-  const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
-  const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
+  const list = z1List();
+  const idx = z1CurIdx();
   const item = list[idx] || { q: "No questions loaded", a: "—" };
 
-  if (qBadge) qBadge.textContent = `Question ${idx + 1} / ${list.length}`;
+  if (qBadge) qBadge.textContent = `Question ${idx + 1} / ${list.length}${item.cat ? " · " + item.cat : ""}`;
   qText.textContent = item.q;
   if (aBox) aBox.textContent = `✅ Answer: ${item.a}`;
 
@@ -1810,6 +1812,8 @@ function renderZone1RefereePanel() {
     if (qBody) qBody.style.display = "none";
     if (qHidden) qHidden.style.display = "block";
   }
+  renderZ1Extras();
+  renderProjector();
 }
 
 /* ==========================================================================
@@ -1825,11 +1829,11 @@ function renderZone1LiveStation() {
   const selB = $("z1SelectB");
   if (!selA || !selB) return;
 
-  const list = state.zone1.questions || DEFAULT_Z1_QUESTIONS;
-  const idx = Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
+  const list = z1List();
+  const idx = z1CurIdx();
   const item = list[idx] || { q: "No questions loaded", a: "—" };
   if (qBadge) {
-    qBadge.textContent = `Question ${idx + 1} / ${list.length}${
+    qBadge.textContent = `Question ${idx + 1} / ${list.length}${item.cat ? " · " + item.cat : ""}${
       state.zone1.revealed === false ? " (Hidden on Ref)" : ""
     }`;
   }
@@ -1919,7 +1923,9 @@ async function applyZone1Tap(side, field, delta, advanceQuestion) {
     await db.ref("squads/" + sq.id).update({
       z1: sq.z1,
       total: sq.total,
-      rawInputs: sq.rawInputs
+      "rawInputs/z1Correct": raw.z1Correct || 0,
+      "rawInputs/z1Wrong": raw.z1Wrong || 0,
+      "rawInputs/z1Steal": raw.z1Steal || 0
     });
   }
 
@@ -1969,6 +1975,9 @@ function syncRefClockUI() {
   if (statusLbl) statusLbl.textContent = state.timer.running ? "🔴 RUNNING" : "⏸ PAUSED / READY";
 
   // Sync View-Only Arena Timer Bars across Queue, Zone 1, Scorekeeper & Admin stations
+  const projClock = $("projClock");
+  if (projClock) projClock.textContent = str;
+  updateZ2Live();
   document.querySelectorAll(".staff-timer-readout").forEach((el) => {
     el.textContent = str;
   });
@@ -2240,6 +2249,7 @@ function loadDualSquadIntoCol(side) {
   const z3FirstEl = $(`sk${side}_Z3First`);
   if (z3UnlEl) z3UnlEl.checked = !!raw.z3Unlocked;
   if (z3FirstEl) z3FirstEl.checked = !!raw.z3First;
+  showZ3Report(`sk${side}`, sq);
 
   setVal(`sk${side}_MatchWin`, String(raw.matchWin || 0));
   recalcDualPreview(side);
@@ -2288,9 +2298,7 @@ function readScoreInputsByPrefix(prefix) {
   const z1 = z1Correct * 15 - z1Wrong * 5 + z1Steal * 10;
 
   // Zone 2: +2s penalty per fault, speed bonus + first-finish bonus
-  const z2EffSec = z2Sec + z2Faults * 2;
-  const z2SpeedPts = z2Done && z2EffSec > 0 ? Math.max(0, Math.floor((120 - z2EffSec) / 2)) : 0;
-  const z2 = (z2Done ? 60 : 0) + z2SpeedPts + (z2First ? 15 : 0);
+  const z2 = calcZ2({ sec: z2Sec, faults: z2Faults, done: z2Done, first: z2First });
 
   // Zone 3: Code Cracker
   const z3SpeedPts = z3Unlocked && z3Sec > 0 ? Math.max(0, Math.floor((120 - z3Sec) / 2)) : 0;
@@ -2399,6 +2407,7 @@ function loadOldSquadIntoEditor() {
   const z3FirstEl = $("skOld_Z3First");
   if (z3UnlEl) z3UnlEl.checked = !!raw.z3Unlocked;
   if (z3FirstEl) z3FirstEl.checked = !!raw.z3First;
+  showZ3Report("skOld", sq);
 
   setVal("skOld_MatchWin", String(raw.matchWin || 0));
   recalcOldPreview();
@@ -3035,6 +3044,735 @@ function showToast(msg) {
 }
 
 // Expose handlers globally for inline HTML onclick/oninput attributes
+
+/* ==========================================================================
+   ZONE 1 TRIVIA BANK: categories, random-unused, pictures, projector view
+   ========================================================================== */
+let z1CatFilter = ""; // per-device filter chosen by the referee
+let z1ImgListenRun = -1;
+
+function hashStr(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+function z1List() {
+  const l = state.zone1.questions;
+  return Array.isArray(l) && l.length ? l : DEFAULT_Z1_QUESTIONS;
+}
+
+function z1Qid(item) {
+  return item && item.id ? String(item.id) : "h" + hashStr(String((item && item.q) || ""));
+}
+
+function z1CurIdx() {
+  const list = z1List();
+  return Math.min(Math.max(0, state.zone1.currentQIndex || 0), list.length - 1);
+}
+
+function z1Categories() {
+  const map = new Map();
+  z1List().forEach((it) => {
+    if (it.cat) map.set(it.cat, (map.get(it.cat) || 0) + 1);
+  });
+  return [...map.entries()].map(([name, count]) => ({ name, count }));
+}
+
+function z1PicFor(item) {
+  const over = state.zone1Images && state.zone1Images[z1Qid(item)];
+  if (over === "-") return "";
+  return over || (item && item.img) || "";
+}
+
+function ensureZ1ImagesListener() {
+  if (!db || z1ImgListenRun === fbRunId) return;
+  z1ImgListenRun = fbRunId;
+  fbListen("zone1Images", (snap) => {
+    state.zone1Images = snap.val() || {};
+    renderZone1RefereePanel();
+    renderZone1LiveStation();
+    renderProjector();
+  });
+}
+
+async function z1GoTo(idx, alsoResetBuzzer) {
+  const list = z1List();
+  const item = list[idx];
+  state.zone1.currentQIndex = idx;
+  state.zone1.revealed = true;
+  state.zone1.used = state.zone1.used || {};
+  const patch = { currentQIndex: idx, revealed: true };
+  if (item) {
+    const id = z1Qid(item);
+    state.zone1.used[id] = true;
+    patch["used/" + id] = true;
+  }
+  if (alsoResetBuzzer) {
+    state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+    patch.buzzer = state.zone1.buzzer;
+  }
+  saveLocalState();
+  refreshAllViews();
+  if (db) await db.ref("zone1").update(patch);
+}
+
+async function stepZ1Question(delta, alsoResetBuzzer = false) {
+  const list = z1List();
+  const total = list.length || 1;
+  const cur = z1CurIdx();
+  let next = -1;
+  for (let k = 1; k <= total; k++) {
+    const i = (((cur + delta * k) % total) + total) % total;
+    if (!z1CatFilter || list[i].cat === z1CatFilter) {
+      next = i;
+      break;
+    }
+  }
+  if (next < 0) {
+    showToast("No questions in that category.");
+    return;
+  }
+  await z1GoTo(next, alsoResetBuzzer);
+}
+
+async function randomZ1Question() {
+  const list = z1List();
+  const used = state.zone1.used || {};
+  const cur = z1CurIdx();
+  const pool = [];
+  list.forEach((it, i) => {
+    if (i !== cur && (!z1CatFilter || it.cat === z1CatFilter) && !used[z1Qid(it)]) pool.push(i);
+  });
+  if (!pool.length) {
+    showToast(`All ${z1CatFilter || "questions"} have been used — tap “Reset used” to start over.`);
+    return;
+  }
+  await z1GoTo(pool[Math.floor(Math.random() * pool.length)], true);
+}
+
+async function resetZ1Used() {
+  state.zone1.used = {};
+  saveLocalState();
+  refreshAllViews();
+  if (db) await db.ref("zone1/used").remove();
+  showToast("↺ Used-question history cleared.");
+}
+
+function setZ1CatIdx(i) {
+  const cats = z1Categories();
+  const name = i >= 0 && cats[i] ? cats[i].name : "";
+  z1CatFilter = z1CatFilter === name ? "" : name;
+  renderZone1RefereePanel();
+}
+
+function saveZ1ImagesLocal() {
+  try {
+    localStorage.setItem("ws_z1_images", JSON.stringify(state.zone1Images || {}));
+  } catch {}
+}
+
+async function setZ1Image(id, value) {
+  state.zone1Images = state.zone1Images || {};
+  if (value === null) delete state.zone1Images[id];
+  else state.zone1Images[id] = value;
+  saveZ1ImagesLocal();
+  renderZone1RefereePanel();
+  renderZone1LiveStation();
+  renderProjector();
+  if (db) {
+    if (value === null) await db.ref("zone1Images/" + id).remove();
+    else await db.ref("zone1Images/" + id).set(value);
+  }
+}
+
+function z1CurrentItem() {
+  return z1List()[z1CurIdx()];
+}
+
+async function setZ1PicFromUrl() {
+  const url = ($("refPicUrl")?.value || "").trim();
+  if (!/^https?:\/\//i.test(url)) {
+    showToast("⚠️ Paste a full image link starting with http(s)://");
+    return;
+  }
+  await setZ1Image(z1Qid(z1CurrentItem()), url);
+  setVal("refPicUrl", "");
+  showToast("🖼️ Picture set for this question.");
+}
+
+async function clearZ1Pic() {
+  const item = z1CurrentItem();
+  const id = z1Qid(item);
+  // A built-in picture (e.g. a flag) is hidden with "-"; an uploaded one is simply removed.
+  await setZ1Image(id, item && item.img && !(state.zone1Images || {})[id] ? "-" : null);
+  showToast("🗑 Picture removed for this question.");
+}
+
+function handleZ1PicFile(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onerror = () => showToast("⚠️ Couldn't read that file.");
+  reader.onload = () => {
+    const img = new Image();
+    img.onerror = () => showToast("⚠️ That doesn't look like an image.");
+    img.onload = async () => {
+      let max = 1100;
+      let quality = 0.78;
+      let out = "";
+      for (let tries = 0; tries < 6; tries++) {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        out = c.toDataURL("image/jpeg", quality);
+        if (out.length < 350000) break;
+        max = Math.round(max * 0.78);
+        quality = Math.max(0.5, quality - 0.08);
+      }
+      input.value = "";
+      try {
+        await setZ1Image(z1Qid(z1CurrentItem()), out);
+        showToast("🖼️ Picture saved for this question.");
+      } catch (err) {
+        showToast("⚠️ Couldn't save the picture: " + ((err && err.message) || err));
+      }
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderZ1Extras() {
+  const list = z1List();
+  const idx = z1CurIdx();
+  const item = list[idx] || {};
+
+  const chips = $("refCatChips");
+  if (chips) {
+    const cats = z1Categories();
+    chips.style.display = cats.length ? "flex" : "none";
+    chips.innerHTML =
+      `<button type="button" class="cat-chip ${z1CatFilter ? "" : "active"}" onclick="setZ1CatIdx(-1)">All <small>${list.length}</small></button>` +
+      cats
+        .map(
+          (c, i) =>
+            `<button type="button" class="cat-chip ${z1CatFilter === c.name ? "active" : ""}" onclick="setZ1CatIdx(${i})">${escapeHtml(c.name)} <small>${c.count}</small></button>`
+        )
+        .join("");
+  }
+
+  const used = state.zone1.used || {};
+  const inScope = list.filter((it) => !z1CatFilter || it.cat === z1CatFilter);
+  const usedCount = inScope.filter((it) => used[z1Qid(it)]).length;
+  const info = $("refUsedInfo");
+  if (info) {
+    info.innerHTML = `${item.cat ? escapeHtml(item.cat) + " · " : ""}Used ${usedCount} / ${inScope.length}${
+      z1CatFilter ? " in " + escapeHtml(z1CatFilter) : ""
+    }<button type="button" onclick="resetZ1Used()">Reset used</button>`;
+  }
+
+  const pic = z1PicFor(item);
+  [["refPic", 260], ["z1SkPic", 150]].forEach(([id]) => {
+    const el = $(id);
+    if (!el) return;
+    if (pic) {
+      if (el.getAttribute("src") !== pic) el.src = pic;
+      el.style.display = "block";
+    } else {
+      el.removeAttribute("src");
+      el.style.display = "none";
+    }
+  });
+}
+
+function openProjector() {
+  ensureZ1ImagesListener();
+  $("projectorOverlay")?.classList.add("open");
+  renderProjector();
+}
+
+function closeProjector() {
+  $("projectorOverlay")?.classList.remove("open");
+}
+
+function renderProjector() {
+  const ov = $("projectorOverlay");
+  if (!ov || !ov.classList.contains("open")) return;
+  const item = z1CurrentItem() || { q: "—" };
+  const hidden = state.zone1.revealed === false;
+  setText("projCat", item.cat || "Zone 1 · Trivia");
+  const qEl = $("projQuestion");
+  const pEl = $("projPic");
+  if (hidden) {
+    if (qEl) {
+      qEl.textContent = "Get ready…";
+      qEl.classList.add("proj-hidden");
+    }
+    if (pEl) pEl.style.display = "none";
+  } else {
+    if (qEl) {
+      qEl.textContent = item.q;
+      qEl.classList.remove("proj-hidden");
+    }
+    const pic = z1PicFor(item);
+    if (pEl) {
+      if (pic) {
+        if (pEl.getAttribute("src") !== pic) pEl.src = pic;
+        pEl.style.display = "block";
+      } else {
+        pEl.removeAttribute("src");
+        pEl.style.display = "none";
+      }
+    }
+  }
+  const bz = state.zone1.buzzer || {};
+  setText("projBuzz", bz.lockedSide ? `🚨 LANE ${bz.lockedSide} BUZZED — ${bz.squadName || ""}` : "");
+  setText("projClock", formatTime(getRemainingSeconds()));
+}
+
+/* ==========================================================================
+   ZONE 2 REFEREE: one station, referee picks lane; stop = auto time + points
+   ========================================================================== */
+let z2Lane = (() => {
+  try {
+    return localStorage.getItem("ws_z2_lane") || "A";
+  } catch {
+    return "A";
+  }
+})();
+
+function calcZ2({ sec, faults, done, first }) {
+  // Zone 2: +2s penalty per fault, speed bonus + first-finish bonus
+  const eff = (sec || 0) + (faults || 0) * 2;
+  const speed = done && eff > 0 ? Math.max(0, Math.floor((120 - eff) / 2)) : 0;
+  return (done ? 60 : 0) + speed + (first ? 15 : 0);
+}
+
+function z2LaneSquad(side) {
+  return Object.values(state.squads || {}).find(
+    (s) => s.status === "Playing" && s.lane === "Lane " + side
+  );
+}
+
+function z2Elapsed() {
+  const dur = state.timer.durationSec || 120;
+  return Math.max(0, dur - getRemainingSeconds());
+}
+
+function setZ2Lane(l) {
+  z2Lane = l === "B" || l === "AB" ? l : "A";
+  try {
+    localStorage.setItem("ws_z2_lane", z2Lane);
+  } catch {}
+  renderZone2Station();
+}
+
+async function z2Patch(sq, rawPatch, z2, extra) {
+  sq.rawInputs = { ...(sq.rawInputs || {}) };
+  const upd = {};
+  Object.keys(rawPatch).forEach((k) => {
+    if (rawPatch[k] === null) delete sq.rawInputs[k];
+    else sq.rawInputs[k] = rawPatch[k];
+    upd["rawInputs/" + k] = rawPatch[k];
+  });
+  if (typeof z2 === "number") {
+    sq.z2 = z2;
+    upd.z2 = z2;
+    sq.total = (sq.z1 || 0) + (sq.z2 || 0) + (sq.z3 || 0) + (sq.bonus || 0);
+    upd.total = sq.total;
+  }
+  void extra;
+  saveLocalState();
+  refreshAllViews();
+  if (db) await db.ref("squads/" + sq.id).update(upd);
+}
+
+async function z2StopLane(side) {
+  const sq = z2LaneSquad(side);
+  if (!sq) {
+    showToast(`No squad is playing in Lane ${side}.`);
+    return;
+  }
+  const raw = sq.rawInputs || {};
+  if (raw.z2StoppedAt) {
+    showToast(`Lane ${side} is already stopped — use “Undo stop” to redo it.`);
+    return;
+  }
+  const dur = state.timer.durationSec || 120;
+  const rem = getRemainingSeconds();
+  const elapsed = Math.max(0, dur - rem);
+  if (elapsed <= 0) {
+    showToast("⏱ Start the shared timer first (Zone 1 Referee / MC).");
+    return;
+  }
+  const other = z2LaneSquad(side === "A" ? "B" : "A");
+  const first = !!other && !(other.rawInputs && other.rawInputs.z2StoppedAt);
+  const faults = raw.z2Faults || 0;
+  const z2 = calcZ2({ sec: elapsed, faults, done: true, first });
+  await z2Patch(
+    sq,
+    { z2Sec: elapsed, z2Done: true, z2First: first, z2Remaining: rem, z2StoppedAt: getNowMs() },
+    z2
+  );
+  playChime(660, 0.3);
+  showToast(`⏹ Lane ${side} stopped at ${formatTime(elapsed)} → Zone 2 = ${z2} pts`);
+}
+
+async function z2Faults(side, delta) {
+  const sq = z2LaneSquad(side);
+  if (!sq) {
+    showToast(`No squad is playing in Lane ${side}.`);
+    return;
+  }
+  const raw = sq.rawInputs || {};
+  const faults = Math.max(0, (raw.z2Faults || 0) + delta);
+  const stopped = !!raw.z2StoppedAt;
+  await z2Patch(
+    sq,
+    { z2Faults: faults },
+    stopped ? calcZ2({ sec: raw.z2Sec, faults, done: true, first: !!raw.z2First }) : undefined
+  );
+}
+
+async function z2UndoStop(side) {
+  const sq = z2LaneSquad(side);
+  if (!sq || !(sq.rawInputs && sq.rawInputs.z2StoppedAt)) return;
+  await z2Patch(
+    sq,
+    { z2Sec: 0, z2First: false, z2Done: false, z2StoppedAt: null, z2Remaining: null },
+    0
+  );
+  showToast(`↩ Lane ${side} stop undone — clock is live for that lane again.`);
+}
+
+function renderZone2Station() {
+  if (!$("station-zone2")) return;
+  ["A", "B"].forEach((x) => {
+    const panel = $("z2Panel_" + x);
+    if (panel) panel.classList.toggle("hidden-lane", !(z2Lane === "AB" || z2Lane === x));
+    const sq = z2LaneSquad(x);
+    const raw = (sq && sq.rawInputs) || {};
+    const stopped = !!raw.z2StoppedAt;
+    const stateEl = $("z2State_" + x);
+    const stopBtn = $("z2Stop_" + x);
+    const res = $("z2Result_" + x);
+    setText("z2Squad_" + x, sq ? `${sq.id} · ${sq.name}` : `No squad is playing in Lane ${x}.`);
+    setText("z2FaultCount_" + x, raw.z2Faults || 0);
+    if (stateEl) {
+      stateEl.textContent = !sq ? "No squad" : stopped ? "✅ Stopped" : "🔴 Running";
+      stateEl.style.background = !sq ? "var(--bg-subtle)" : stopped ? "var(--xmas-green)" : "var(--xmas-red)";
+      stateEl.style.color = !sq ? "var(--text-secondary)" : "#fff";
+    }
+    if (stopBtn) {
+      stopBtn.disabled = !sq || stopped;
+      stopBtn.classList.toggle("stopped", stopped);
+      stopBtn.firstElementChild.textContent = stopped ? `✅ Lane ${x} stopped` : `⏹ STOP — Lane ${x} finished`;
+    }
+    const undo = $("z2Undo_" + x);
+    if (undo) undo.disabled = !stopped;
+    if (res) {
+      if (stopped) {
+        res.style.display = "block";
+        const left = typeof raw.z2Remaining === "number" ? raw.z2Remaining : Math.max(0, (state.timer.durationSec || 120) - (raw.z2Sec || 0));
+        res.innerHTML =
+          `⏱ ${formatTime(raw.z2Sec || 0)} elapsed · ${formatTime(left)} left<br>` +
+          `🎯 Zone 2 = <b>${sq.z2 || 0} pts</b>` +
+          (raw.z2First ? " · 🥇 first to finish (+15)" : "") +
+          ((raw.z2Faults || 0) ? ` · ${raw.z2Faults} fault(s)` : "");
+      } else {
+        res.style.display = "none";
+      }
+    }
+  });
+  updateZ2Live();
+}
+
+function updateZ2Live() {
+  ["A", "B"].forEach((x) => {
+    const sub = $("z2StopSub_" + x);
+    if (!sub) return;
+    const sq = z2LaneSquad(x);
+    const stopped = !!(sq && sq.rawInputs && sq.rawInputs.z2StoppedAt);
+    sub.textContent = stopped
+      ? "Use “Undo stop” below if that was a mistake"
+      : sq
+      ? `Stops the clock for this squad at ${formatTime(z2Elapsed())} elapsed`
+      : "Waiting for a squad in this lane";
+  });
+}
+
+/* ==========================================================================
+   ZONE 3: CODE-LOCK PUZZLES (no referee — the physical lock is checked IRL)
+   ========================================================================== */
+const Z3_TOTAL = 5;
+const Z3_ALL = (() => {
+  const all = [];
+  for (let a = 0; a < 10; a++)
+    for (let b = 0; b < 10; b++)
+      for (let c = 0; c < 10; c++) if (a !== b && b !== c && a !== c) all.push("" + a + b + c);
+  return all;
+})();
+let z3 = null;
+let z3Tick = null;
+let z3Prev = "screen-welcome";
+
+function z3Feedback(g, s) {
+  let r = 0;
+  let w = 0;
+  for (let i = 0; i < 3; i++) {
+    if (g[i] === s[i]) r++;
+    else if (s.includes(g[i])) w++;
+  }
+  return [r, w];
+}
+
+function z3Rng(seed) {
+  let a = 2166136261;
+  for (let i = 0; i < seed.length; i++) a = Math.imul(a ^ seed.charCodeAt(i), 16777619);
+  a >>>= 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function z3MakePuzzle(rnd) {
+  const pick = () => Z3_ALL[Math.floor(rnd() * Z3_ALL.length)];
+  for (let tries = 0; tries < 300; tries++) {
+    const secret = pick();
+    let cands = Z3_ALL;
+    const clues = [];
+    while (cands.length > 1 && clues.length < 6) {
+      const g = pick();
+      if (g === secret) continue;
+      const f = z3Feedback(g, secret);
+      const next = cands.filter((c) => {
+        const x = z3Feedback(g, c);
+        return x[0] === f[0] && x[1] === f[1];
+      });
+      if (next.length < cands.length) {
+        clues.push({ g, r: f[0], w: f[1] });
+        cands = next;
+      }
+    }
+    if (cands.length === 1 && clues.length >= 4) return { secret, clues };
+  }
+  return { secret: "042", clues: [{ g: "682", r: 1, w: 0 }, { g: "614", r: 0, w: 1 }, { g: "206", r: 0, w: 2 }, { g: "738", r: 0, w: 0 }, { g: "780", r: 0, w: 1 }] };
+}
+
+function z3ClueText(c) {
+  if (!c.r && !c.w) return "No digit is correct.";
+  const p = [];
+  if (c.r) p.push(c.r + (c.r > 1 ? " digits are" : " digit is") + " correct and in the right place");
+  if (c.w) p.push(c.w + (c.w > 1 ? " digits are" : " digit is") + " correct but in the wrong place");
+  return p.join(", and ") + ".";
+}
+
+function z3Fmt(s) {
+  s = Math.max(0, Math.round(s));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function z3Points(ok, t, w) {
+  if (!ok) return 0;
+  return Math.max(4, 20 - 4 * w - Math.min(8, Math.floor(Math.max(0, t - 60) / 15)));
+}
+
+function z3SaveProgress() {
+  if (!z3 || z3.mode !== "squad") return;
+  try {
+    localStorage.setItem(
+      "ws_z3_" + z3.seed,
+      JSON.stringify({ idx: z3.idx, results: z3.results, start: z3.start, wrong: z3.wrong, reported: z3.reported })
+    );
+  } catch {}
+}
+
+function openZone3(fromHub) {
+  const cur = document.querySelector(".screen.active");
+  z3Prev = fromHub === true ? "station-hub" : cur && cur.id !== "screen-zone3" ? cur.id : "screen-welcome";
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  const squadMode = !fromHub && sq && sq.status === "Playing";
+  const seed = squadMode ? "z3:" + sq.id : "practice:" + Math.random().toString(36).slice(2);
+  const rnd = z3Rng(seed);
+  z3 = {
+    mode: squadMode ? "squad" : "practice",
+    seed,
+    squadId: squadMode ? sq.id : "",
+    puzzles: Array.from({ length: Z3_TOTAL }, () => z3MakePuzzle(rnd)),
+    idx: 0,
+    results: [],
+    start: Date.now(),
+    wrong: 0,
+    reported: false
+  };
+  if (squadMode) {
+    try {
+      const saved = JSON.parse(localStorage.getItem("ws_z3_" + seed) || "null");
+      if (saved && Array.isArray(saved.results)) {
+        z3.idx = Math.min(saved.idx || 0, Z3_TOTAL - 1);
+        z3.results = saved.results;
+        z3.start = saved.start || Date.now();
+        z3.wrong = saved.wrong || 0;
+        z3.reported = !!saved.reported;
+      }
+    } catch {}
+  }
+  const note = $("z3ModeNote");
+  if (note) {
+    note.className = "z3-mode-note" + (squadMode ? " squad" : "");
+    note.textContent = squadMode
+      ? `✅ Playing as ${sq.name} — your result is sent to the scorekeeper when you finish. The physical lock is still checked in person.`
+      : "🧪 Practice mode — a random set of puzzles. (Your real squad set unlocks while you're Playing.)";
+  }
+  showScreen("screen-zone3");
+  z3Render();
+}
+
+function closeZone3() {
+  clearInterval(z3Tick);
+  if (isAdminSession && z3Prev === "station-hub") openAdminHub();
+  else showScreen(z3Prev && z3Prev !== "screen-zone3" ? z3Prev : "screen-welcome");
+}
+
+function z3Render() {
+  const app = $("z3App");
+  if (!app || !z3) return;
+  clearInterval(z3Tick);
+  if (z3.results.length >= Z3_TOTAL) {
+    z3Summary();
+    return;
+  }
+  const p = z3.puzzles[z3.idx];
+  z3.wrong = z3.wrong || 0;
+  app.innerHTML = `<div class="z3-bar"><span>Puzzle ${z3.idx + 1} of ${Z3_TOTAL}</span><span class="z3-timer" id="z3Tm">0:00</span></div>
+  <ul class="z3-clues">${p.clues.map((c) => `<li><span class="z3-g">${c.g}</span><span class="z3-t">${z3ClueText(c)}</span></li>`).join("")}</ul>
+  <div class="z3-dials">${[0, 1, 2].map((i) => `<input id="z3d${i}" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Digit ${i + 1}">`).join("")}</div>
+  <p class="z3-msg" id="z3Msg"></p>
+  <div class="z3-row"><button type="button" class="btn btn-ghost" id="z3Giveup">Give up</button><button type="button" class="btn btn-primary" id="z3Go">Unlock</button></div>`;
+  const ds = [0, 1, 2].map((i) => $("z3d" + i));
+  ds.forEach((d, i) => {
+    d.addEventListener("input", () => {
+      d.value = d.value.replace(/\D/g, "").slice(0, 1);
+      if (d.value && ds[i + 1]) ds[i + 1].focus();
+    });
+    d.addEventListener("keydown", (e) => {
+      if (e.key === "Backspace" && !d.value && ds[i - 1]) ds[i - 1].focus();
+      if (e.key === "Enter") z3Check();
+    });
+  });
+  ds[0].focus();
+  if (!z3.start || z3.start > Date.now()) z3.start = Date.now();
+  z3Tick = setInterval(() => {
+    const el = $("z3Tm");
+    if (el && z3) el.textContent = z3Fmt((Date.now() - z3.start) / 1000);
+    else clearInterval(z3Tick);
+  }, 250);
+  $("z3Go").onclick = z3Check;
+  $("z3Giveup").onclick = () => z3Finish(false, true);
+}
+
+function z3Check() {
+  if (!z3) return;
+  const code = [0, 1, 2].map((i) => $("z3d" + i)?.value || "").join("");
+  const msg = $("z3Msg");
+  if (!msg) return;
+  if (code.length < 3) {
+    msg.className = "z3-msg bad";
+    msg.textContent = "Enter all three digits.";
+    return;
+  }
+  const secret = z3.puzzles[z3.idx].secret;
+  if (code === secret) {
+    z3Finish(true, false);
+    return;
+  }
+  z3.wrong++;
+  const [r, w] = z3Feedback(code, secret);
+  msg.className = "z3-msg bad";
+  msg.textContent = `${code}: ${r + w} of 3 digits correct (${r} in the right place, ${w} in the wrong place). Try again.`;
+  [0, 1, 2].forEach((i) => ($("z3d" + i).value = ""));
+  $("z3d0").focus();
+  z3SaveProgress();
+}
+
+function z3Finish(ok, gaveUp) {
+  clearInterval(z3Tick);
+  const t = Math.round((Date.now() - z3.start) / 1000);
+  const code = z3.puzzles[z3.idx].secret;
+  z3.results.push({ ok, t, w: z3.wrong, pts: z3Points(ok, t, z3.wrong), code });
+  const r = z3.results[z3.results.length - 1];
+  const last = z3.results.length >= Z3_TOTAL;
+  z3.wrong = 0;
+  z3.start = Date.now();
+  if (!last) z3.idx = z3.results.length;
+  z3SaveProgress();
+  $("z3App").innerHTML = `<div class="z3-resultcard">
+    <p class="z3-grade" style="font-size:2.4rem;color:var(${ok ? "--xmas-green" : "--xmas-red"});">${ok ? "Unlocked! 🔓" : gaveUp ? "Gave up" : "Locked"}</p>
+    <p class="z3-score">Code: <b>${code}</b> · Time ${z3Fmt(t)} · +${r.pts} pts</p>
+    <button type="button" class="btn btn-primary" style="width:100%;" id="z3Next">${last ? "See final grade" : "Next puzzle"}</button></div>`;
+  $("z3Next").onclick = () => {
+    z3.start = Date.now();
+    z3SaveProgress();
+    z3Render();
+  };
+}
+
+async function z3Summary() {
+  const res = z3.results;
+  const pts = res.reduce((a, r) => a + r.pts, 0);
+  const tt = res.reduce((a, r) => a + r.t, 0);
+  const solved = res.filter((r) => r.ok).length;
+  const wrong = res.reduce((a, r) => a + r.w, 0);
+  const g = pts >= 90 ? "A" : pts >= 80 ? "B" : pts >= 70 ? "C" : pts >= 60 ? "D" : "F";
+  $("z3App").innerHTML = `<p class="z3-grade">${g}</p><p class="z3-score">${pts} / ${Z3_TOTAL * 20} points · total time ${z3Fmt(tt)}</p>
+  <div style="overflow-x:auto;"><table class="z3-table"><tr><th>#</th><th>Code</th><th>Result</th><th>Time</th><th>Wrong</th><th>Pts</th></tr>
+  ${res.map((r, i) => `<tr><td>${i + 1}</td><td>${r.code}</td><td style="color:var(${r.ok ? "--xmas-green" : "--xmas-red"});font-weight:700;">${r.ok ? "Solved" : "Missed"}</td><td>${z3Fmt(r.t)}</td><td>${r.w}</td><td>${r.pts}</td></tr>`).join("")}</table></div>
+  <p style="color:var(--text-muted);font-size:0.82rem;margin:10px 0;">Each puzzle is worth 20 points: −4 per wrong guess, and a small penalty after 60 seconds.</p>
+  ${z3.mode === "squad" ? `<p id="z3Sent" class="z3-mode-note squad">📨 Result sent to the scorekeeper.</p>` : `<button type="button" class="btn btn-primary" style="width:100%;" onclick="openZone3()">Play again with new puzzles</button>`}`;
+  if (z3.mode === "squad" && !z3.reported) {
+    z3.reported = true;
+    z3SaveProgress();
+    const sq = state.squads[z3.squadId];
+    if (sq) {
+      const report = { solved, total: Z3_TOTAL, wrong, sec: tt, pts, at: getNowMs() };
+      sq.z3Report = report;
+      saveLocalState();
+      try {
+        if (db) await db.ref("squads/" + sq.id + "/z3Report").set(report);
+      } catch {
+        const el = $("z3Sent");
+        if (el) el.textContent = "⚠️ Couldn't send the result — tell the scorekeeper your score.";
+      }
+    }
+  }
+}
+
+function renderTicketZ3Panel() {
+  const panel = $("ticketZ3Panel");
+  if (!panel) return;
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  panel.style.display = sq && sq.status === "Playing" ? "block" : "none";
+}
+
+function showZ3Report(prefix, sq) {
+  const el = $(prefix + "_Z3Report");
+  if (!el) return;
+  const r = sq && sq.z3Report;
+  el.textContent = r
+    ? `📲 Phone puzzle report: ${r.solved}/${r.total} solved · ${r.wrong} wrong guess(es) · ${z3Fmt(r.sec)} total`
+    : "";
+}
+
+
 Object.assign(window, {
   goHome,
   showScreen,
@@ -3111,6 +3849,20 @@ Object.assign(window, {
   saveEditableEventInfo,
   saveZone1QuestionBank,
   resetDefaultZone1Questions,
+  randomZ1Question,
+  resetZ1Used,
+  setZ1CatIdx,
+  setZ1PicFromUrl,
+  clearZ1Pic,
+  handleZ1PicFile,
+  openProjector,
+  closeProjector,
+  setZ2Lane,
+  z2StopLane,
+  z2Faults,
+  z2UndoStop,
+  openZone3,
+  closeZone3,
   saveAdminFirebaseConfig,
   clearAdminFirebaseConfig,
   loadDemoSquads,

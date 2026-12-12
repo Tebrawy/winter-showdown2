@@ -13,7 +13,8 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script defer src="firebase-config.js?v=20261211a"></script>
-  <script defer src="app.js?v=20261211a"></script>
+  <script defer src="trivia-data.js?v=20261212a"></script>
+  <script defer src="app.js?v=20261212a"></script>
 
   <script>
     (function () {
@@ -24,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261211a">
+  <link rel="stylesheet" href="style.css?v=20261212a">
 </head>
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
@@ -109,6 +110,7 @@
             <div class="info-icon">🔐</div>
             <h3 id="zone3Title">Zone 3 · Code Cracker</h3>
             <p id="zone3Desc">Decode the final lock before the 2:00 buzzer sounds to claim massive completion bonuses.</p>
+            <button type="button" class="btn btn-outline btn-xs" style="margin-top:10px;" onclick="openZone3()">🔐 Try the puzzles</button>
           </div>
         </div>
       </div>
@@ -347,6 +349,12 @@
         <div id="ticketBuzzerStatusNote" style="margin-top:10px;font-size:0.85rem;font-weight:700;color:var(--text-secondary);"></div>
       </div>
 
+      <!-- Zone 3 shortcut (shown while the squad is Playing) -->
+      <div id="ticketZ3Panel" class="z3-ticket-panel" style="display:none;">
+        <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--ieee-blue);margin-bottom:8px;">🔐 Zone 3 · Code Cracker</div>
+        <button type="button" class="btn btn-primary" style="width:100%;" onclick="openZone3()">Open my Zone 3 puzzles</button>
+      </div>
+
       <div class="ticket-card">
         <div class="ticket-top">
           <div>
@@ -497,8 +505,13 @@
           </div>
           <div class="role-card" data-role="referee" onclick="selectStaffRole('referee', this)">
             <div class="r-icon">⏱️</div>
-            <div class="r-name">Referee / MC</div>
-            <div class="r-desc">Control the 120s timer, Zone 1 live Q&amp;A + buzzer, and finish runs.</div>
+            <div class="r-name">Zone 1 Referee / MC</div>
+            <div class="r-desc">Control the 120s timer, run the Zone 1 trivia (questions, pictures, buzzer), and finish runs.</div>
+          </div>
+          <div class="role-card" data-role="zone2" onclick="selectStaffRole('zone2', this)">
+            <div class="r-icon">🎯</div>
+            <div class="r-name">Zone 2 Referee</div>
+            <div class="r-desc">Pick Lane A or Lane B and stop the shared timer when your squad finishes — time and points are saved automatically.</div>
           </div>
           <div class="role-card" data-role="zone1" onclick="selectStaffRole('zone1', this)">
             <div class="r-icon">⚡</div>
@@ -665,9 +678,11 @@
             <span id="refQBadge" style="font-size:0.78rem;font-weight:800;color:var(--ieee-blue);text-transform:uppercase;">Question 1 / 20</span>
             <button class="btn btn-outline btn-xs" id="refToggleRevealBtn" onclick="toggleZ1QuestionReveal()">👁️ Reveal / Hide Q&amp;A</button>
           </div>
+          <div id="refCatChips" class="cat-chips"></div>
           <div id="refQBody">
-            <div id="refQuestionText" class="z1-question-text">Question text</div>
-            <div id="refAnswerBox" class="z1-answer-box">✅ Answer: —</div>
+            <div id="refQuestionText" class="z1-question-text" dir="auto">Question text</div>
+            <img id="refPic" class="z1-pic" alt="Question picture" style="display:none;" />
+            <div id="refAnswerBox" class="z1-answer-box" dir="auto">✅ Answer: —</div>
           </div>
           <div id="refHiddenNotice" style="display:none;padding:16px;text-align:center;color:var(--text-muted);font-size:0.86rem;">
             Question &amp; Answer hidden on standby. Click <strong>Reveal Q&amp;A</strong> or <strong>Next Question</strong> when ready.
@@ -677,6 +692,24 @@
             <button class="btn btn-ghost btn-sm" onclick="stepZ1Question(-1)">⏮️ Prev</button>
             <button class="btn btn-primary btn-sm" style="flex:1;" onclick="stepZ1Question(1, true)">⏭️ Next Question &amp; Reset Buzzer</button>
           </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <button class="btn btn-gold btn-sm" style="flex:1;" onclick="randomZ1Question()">🎲 Random unused question</button>
+            <button class="btn btn-outline btn-sm" onclick="openProjector()">📺 Show on screen</button>
+          </div>
+          <div id="refUsedInfo" class="z1-used-info"></div>
+
+          <!-- Picture tools for the current question -->
+          <div class="z1-pic-tools">
+            <div style="font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:6px;">🖼️ Picture for this question</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <label class="btn btn-outline btn-xs" style="cursor:pointer;margin:0;">📷 Upload photo
+                <input type="file" id="refPicFile" accept="image/*" style="display:none;" onchange="handleZ1PicFile(this)" />
+              </label>
+              <input type="url" id="refPicUrl" class="form-control" placeholder="…or paste an image link" style="flex:1;min-width:150px;padding:6px 10px;font-size:0.82rem;" />
+              <button class="btn btn-primary btn-xs" onclick="setZ1PicFromUrl()">Set</button>
+              <button class="btn btn-ghost btn-xs" onclick="clearZ1Pic()">🗑 Remove</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -684,6 +717,100 @@
     <!-- ====================================================================
          STAFF STATION C1: ZONE 1 FAST LIVE SCOREKEEPER
          ==================================================================== -->
+
+    <!-- ====================================================================
+         STAFF STATION: ZONE 2 REFEREE (one station, ref picks their lane)
+         ==================================================================== -->
+    <section id="station-zone2" class="screen">
+      <div class="station-banner">
+        <div>
+          <div style="font-size:0.74rem;opacity:0.8;text-transform:uppercase;letter-spacing:0.06em;">Staff Station</div>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;font-weight:800;">🎯 Zone 2 Referee</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;" onclick="exitStaffStation()">Exit Station</button>
+        </div>
+      </div>
+
+      <div id="staffTimerBar_zone2" class="staff-live-timer-bar">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span style="font-size:1.35rem;">⏱️</span>
+          <div>
+            <div style="font-size:0.7rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);">Shared Arena Clock</div>
+            <div id="staffTimerClock_zone2" class="staff-timer-readout">02:00</div>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <span id="staffTimerStatus_zone2" class="ticket-status-pill staff-timer-state" style="background:var(--ieee-blue);color:#fff;font-size:0.74rem;padding:4px 10px;">⏸ READY / PAUSED</span>
+          <div id="staffTimerLanes_zone2" class="staff-timer-lanes" style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);margin-top:5px;">Lane A: Empty · Lane B: Empty</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:14px;">
+        <div style="font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:8px;">Which lane are you refereeing?</div>
+        <div class="z2-lane-pick">
+          <button type="button" id="z2Pick_A" onclick="setZ2Lane('A')">Lane A</button>
+          <button type="button" id="z2Pick_B" onclick="setZ2Lane('B')">Lane B</button>
+          <button type="button" id="z2Pick_AB" onclick="setZ2Lane('AB')">Both</button>
+        </div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;">Stopping saves the elapsed time and Zone 2 points straight to the squad — the Match Scorekeeper just confirms. The shared clock keeps running for the other lane.</div>
+      </div>
+
+      <div id="z2Panel_A" class="card z2-panel">
+        <div class="section-head">
+          <h2 class="section-title">🎯 Lane A</h2>
+          <span id="z2State_A" class="ticket-status-pill" style="background:var(--bg-subtle);color:var(--text-secondary);">No squad</span>
+        </div>
+        <div id="z2Squad_A" class="z2-squad">No squad is playing in Lane A.</div>
+        <button type="button" id="z2Stop_A" class="z2-stop-btn" onclick="z2StopLane('A')">
+          <span>⏹ STOP — Lane A finished</span>
+          <span id="z2StopSub_A" class="z2-stop-sub">Records the shared timer for this squad</span>
+        </button>
+        <div id="z2Result_A" class="z2-result" style="display:none;"></div>
+        <div class="z2-faults">
+          <span>Faults <small>(+2 s each)</small></span>
+          <button class="btn btn-ghost btn-sm" onclick="z2Faults('A', -1)">−</button>
+          <strong id="z2FaultCount_A">0</strong>
+          <button class="btn btn-gold btn-sm" onclick="z2Faults('A', 1)">＋ Fault</button>
+          <button class="btn btn-outline btn-sm" id="z2Undo_A" onclick="z2UndoStop('A')" style="margin-left:auto;">↩ Undo stop</button>
+        </div>
+      </div>
+      <div id="z2Panel_B" class="card z2-panel">
+        <div class="section-head">
+          <h2 class="section-title">🎯 Lane B</h2>
+          <span id="z2State_B" class="ticket-status-pill" style="background:var(--bg-subtle);color:var(--text-secondary);">No squad</span>
+        </div>
+        <div id="z2Squad_B" class="z2-squad">No squad is playing in Lane B.</div>
+        <button type="button" id="z2Stop_B" class="z2-stop-btn" onclick="z2StopLane('B')">
+          <span>⏹ STOP — Lane B finished</span>
+          <span id="z2StopSub_B" class="z2-stop-sub">Records the shared timer for this squad</span>
+        </button>
+        <div id="z2Result_B" class="z2-result" style="display:none;"></div>
+        <div class="z2-faults">
+          <span>Faults <small>(+2 s each)</small></span>
+          <button class="btn btn-ghost btn-sm" onclick="z2Faults('B', -1)">−</button>
+          <strong id="z2FaultCount_B">0</strong>
+          <button class="btn btn-gold btn-sm" onclick="z2Faults('B', 1)">＋ Fault</button>
+          <button class="btn btn-outline btn-sm" id="z2Undo_B" onclick="z2UndoStop('B')" style="margin-left:auto;">↩ Undo stop</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         ZONE 3: CODE-LOCK PUZZLES (no referee — physical lock is checked IRL)
+         ==================================================================== -->
+    <section id="screen-zone3" class="screen">
+      <div class="card">
+        <div class="section-head">
+          <h2 class="section-title">🔐 Zone 3 · Code Cracker</h2>
+          <button class="btn btn-ghost btn-sm" onclick="closeZone3()">← Back</button>
+        </div>
+        <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:6px;">Crack the code from the clues. Digits never repeat inside a code.</p>
+        <div id="z3ModeNote" class="z3-mode-note"></div>
+        <div id="z3App"></div>
+      </div>
+    </section>
+
     <section id="station-zone1" class="screen">
       <div class="station-banner">
         <div>
@@ -721,7 +848,9 @@
             <button class="btn btn-primary btn-xs" onclick="stepZ1Question(1, true)">⏭️ Next Q + Reset Buzzer</button>
           </div>
         </div>
-        <div id="z1SkQuestionText" class="z1-question-text" style="margin-top:4px;">Question text</div>
+        <div id="z1SkQuestionText" class="z1-question-text" style="margin-top:4px;" dir="auto">Question text</div>
+        <img id="z1SkPic" class="z1-pic" alt="Question picture" style="display:none;max-height:150px;" />
+        <button class="btn btn-outline btn-xs" style="margin-top:6px;" onclick="openProjector()">📺 Show on screen</button>
         <div id="z1SkAnswerBox" class="z1-answer-box">✅ Answer: —</div>
       </div>
 
@@ -912,6 +1041,7 @@
                 <!-- Zone 3 -->
                 <div class="info-box" style="margin-bottom:10px;padding:12px;">
                   <h3 style="margin-bottom:8px;font-size:0.88rem;">🔐 Zone 3 · Code Cracker</h3>
+                  <div id="skA_Z3Report" class="z3-report-hint"></div>
                   <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;gap:8px;">
                     <div>
                       <label class="form-label" style="font-size:0.76rem;">Time (Sec)</label>
@@ -1005,6 +1135,7 @@
                 <!-- Zone 3 -->
                 <div class="info-box" style="margin-bottom:10px;padding:12px;">
                   <h3 style="margin-bottom:8px;font-size:0.88rem;">🔐 Zone 3 · Code Cracker</h3>
+                  <div id="skB_Z3Report" class="z3-report-hint"></div>
                   <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;gap:8px;">
                     <div>
                       <label class="form-label" style="font-size:0.76rem;">Time (Sec)</label>
@@ -1108,6 +1239,7 @@
 
           <div class="info-box" style="margin-bottom:12px;">
             <h3 style="margin-bottom:10px;">🔐 Zone 3 · Code Cracker</h3>
+            <div id="skOld_Z3Report" class="z3-report-hint"></div>
             <div class="form-row-2" style="grid-template-columns:1fr 1fr 1fr;">
               <div>
                 <label class="form-label">Time (Sec)</label>
@@ -1471,6 +1603,14 @@
             <div class="r-icon">⚡</div><div class="r-name">Zone 1 Live Scorer</div>
             <div class="r-desc">Live Q&amp;A + buzzer winner and 1-tap Zone 1 scoring.</div>
           </div>
+          <div class="role-card" onclick="adminOpenStation('zone2')">
+            <div class="r-icon">🎯</div><div class="r-name">Zone 2 Referee</div>
+            <div class="r-desc">Stop the shared timer per lane; auto-scores Zone 2.</div>
+          </div>
+          <div class="role-card" onclick="openZone3(true)">
+            <div class="r-icon">🔐</div><div class="r-name">Zone 3 Puzzles</div>
+            <div class="r-desc">Open the code-lock puzzle section.</div>
+          </div>
           <div class="role-card" onclick="adminOpenStation('scorekeeper')">
             <div class="r-icon">🧮</div><div class="r-name">Match Scorekeeper</div>
             <div class="r-desc">Score Lane A &amp; B and edit saved scores.</div>
@@ -1488,6 +1628,20 @@
       <div>© 2026 IEEE GUC Student Branch · Winter Showdown</div>
       <button class="btn btn-ghost btn-sm" onclick="openStaffLogin()">Staff Portal</button>
     </footer>
+  </div>
+
+  <!-- PROJECTOR VIEW: question + picture for the players (never shows the answer) -->
+  <div id="projectorOverlay" class="projector-overlay">
+    <div class="proj-top">
+      <span id="projCat" class="proj-cat"></span>
+      <span id="projClock" class="proj-clock">02:00</span>
+      <button class="btn btn-ghost btn-sm" onclick="closeProjector()">✕ Close</button>
+    </div>
+    <div id="projBody" class="proj-body">
+      <div id="projQuestion" class="proj-question" dir="auto"></div>
+      <img id="projPic" class="proj-pic" alt="" style="display:none;" />
+    </div>
+    <div id="projBuzz" class="proj-buzz"></div>
   </div>
 
   <!-- FULLSCREEN STAGE TIMER OVERLAY (FOR REFEREE / MC) -->
