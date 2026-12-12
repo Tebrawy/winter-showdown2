@@ -1081,6 +1081,7 @@ function renderMyTicket() {
     if (!isCallAcked(sq)) triggerDeviceBuzzAndChime();
   }
   renderTicketRoles(sq);
+  renderTicketRank(sq);
 
   setText("tScoreZ1", sq.z1 || 0);
   setText("tScoreZ2", sq.z2 || 0);
@@ -1942,25 +1943,36 @@ async function applyZone1Tap(side, field, delta, advanceQuestion) {
     return;
   }
 
-  const raw = { ...(sq.rawInputs || {}) };
-  if (field === "correct") raw.z1Correct = Math.max(0, (raw.z1Correct || 0) + delta);
-  if (field === "wrong") raw.z1Wrong = Math.max(0, (raw.z1Wrong || 0) + delta);
-  if (field === "steal") raw.z1Steal = Math.max(0, (raw.z1Steal || 0) + delta);
+  // A steal is always paired: the stealing lane gets +10 and the other lane gets the -5 "wrong".
+  const changes = [{ sq, field, delta }];
+  let victim = null;
+  if (field === "steal") {
+    const otherId = $(`z1Select${side === "A" ? "B" : "A"}`)?.value;
+    victim = otherId && otherId !== sq.id ? state.squads[otherId] : null;
+    if (victim) changes.push({ sq: victim, field: "wrong", delta });
+  }
 
-  const z1Pts = (raw.z1Correct || 0) * 15 - (raw.z1Wrong || 0) * 5 + (raw.z1Steal || 0) * 10;
-  sq.rawInputs = raw;
-  sq.z1 = z1Pts;
-  sq.total = (sq.z1 || 0) + (sq.z2 || 0) + (sq.z3 || 0) + (sq.bonus || 0);
-
+  for (const ch of changes) {
+    const raw = { ...(ch.sq.rawInputs || {}) };
+    if (ch.field === "correct") raw.z1Correct = Math.max(0, (raw.z1Correct || 0) + ch.delta);
+    if (ch.field === "wrong") raw.z1Wrong = Math.max(0, (raw.z1Wrong || 0) + ch.delta);
+    if (ch.field === "steal") raw.z1Steal = Math.max(0, (raw.z1Steal || 0) + ch.delta);
+    ch.sq.rawInputs = raw;
+    ch.sq.z1 = (raw.z1Correct || 0) * 15 - (raw.z1Wrong || 0) * 5 + (raw.z1Steal || 0) * 10;
+    ch.sq.total = (ch.sq.z1 || 0) + (ch.sq.z2 || 0) + (ch.sq.z3 || 0) + (ch.sq.bonus || 0);
+  }
   saveLocalState();
   if (db) {
-    await db.ref("squads/" + sq.id).update({
-      z1: sq.z1,
-      total: sq.total,
-      "rawInputs/z1Correct": raw.z1Correct || 0,
-      "rawInputs/z1Wrong": raw.z1Wrong || 0,
-      "rawInputs/z1Steal": raw.z1Steal || 0
-    });
+    for (const ch of changes) {
+      const raw = ch.sq.rawInputs;
+      await db.ref("squads/" + ch.sq.id).update({
+        z1: ch.sq.z1,
+        total: ch.sq.total,
+        "rawInputs/z1Correct": raw.z1Correct || 0,
+        "rawInputs/z1Wrong": raw.z1Wrong || 0,
+        "rawInputs/z1Steal": raw.z1Steal || 0
+      });
+    }
   }
 
   if (advanceQuestion) {
@@ -1968,7 +1980,11 @@ async function applyZone1Tap(side, field, delta, advanceQuestion) {
   } else {
     refreshAllViews();
   }
-  showToast(`⚡ ${sq.name}: Zone 1 = ${z1Pts} pts`);
+  showToast(
+    victim
+      ? `⚡ ${sq.name} ${delta > 0 ? "steals +10" : "steal undone"} · ${victim.name} ${delta > 0 ? "−5" : "+5 back"}`
+      : `⚡ ${sq.name}: Zone 1 = ${sq.z1} pts`
+  );
 }
 
 /* ==========================================================================
@@ -3646,6 +3662,30 @@ function buzzAccess(sq) {
 }
 
 /* ---- Ticket: who am I + zone assignments ---- */
+function leaderboardRank(sq) {
+  const all = Object.values(state.squads || {});
+  const better = all.filter((s) => (s.total || 0) > (sq.total || 0)).length;
+  const tied = all.filter((s) => s.id !== sq.id && (s.total || 0) === (sq.total || 0)).length;
+  return { rank: better + 1, of: all.length, tied: tied > 0 };
+}
+
+function renderTicketRank(sq) {
+  const box = $("ticketRankBox");
+  if (!box) return;
+  if (!sq || (sq.status !== "Finished" && sq.status !== "Scored")) {
+    box.style.display = "none";
+    return;
+  }
+  const r = leaderboardRank(sq);
+  const medal = r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : "🏁";
+  box.style.display = "block";
+  box.innerHTML = `<div class="rank-label">Your leaderboard position</div>
+    <div class="rank-num">${medal} #${r.rank}<small> of ${r.of}</small></div>
+    <div class="rank-sub">${sq.total || 0} pts${r.tied ? " · tied on points" : ""}${r.rank <= 4 ? " · ⭐ inside the Top 4 right now" : ""}${
+      sq.status === "Finished" ? "<br>Final scores are still being confirmed — this updates live." : "<br>Updates live as other squads finish."
+    }</div>`;
+}
+
 function renderTicketRoles(sq) {
   const box = $("ticketRolesBox");
   if (!box) return;
@@ -3823,7 +3863,7 @@ const Z3_ALL = (() => {
       for (let c = 0; c < 10; c++) if (a !== b && b !== c && a !== c) all.push("" + a + b + c);
   return all;
 })();
-let z3 = { mode: "", squadId: "", puzzles: [], pr: { idx: 0, solved: 0, wrong: 0 }, deniedMsg: "", renderedIdx: -1, busy: false };
+let z3 = { mode: "", squadId: "", puzzles: [], pr: { idx: 0, solved: 0, wrong: 0 }, deniedMsg: "", renderedIdx: -1, renderedLive: false, busy: false };
 let z3Prev = "screen-welcome";
 
 function calcZ3({ solved, wrong, all, first }) {
@@ -3967,7 +4007,7 @@ function z3Refresh() {
     z3Render();
     return;
   }
-  if (z3Progress().idx !== z3.renderedIdx) z3Render();
+  if (z3Progress().idx !== z3.renderedIdx || !z3Gate() !== z3.renderedLive) z3Render();
   else z3ApplyGate();
 }
 
@@ -4017,6 +4057,17 @@ function z3Render() {
     app.innerHTML = `<p class="z3-grade">${pr.solved >= Z3_TOTAL ? "🔓 5 / 5" : pr.solved + " / " + Z3_TOTAL}</p>
       <p class="z3-score">${pr.solved >= Z3_TOTAL ? "Maximum score — every lock cracked!" : "Zone 3 finished."} · <b>${pts} pts</b> · ${pr.wrong} wrong guess(es)</p>
       ${z3.mode === "practice" ? `<button type="button" class="btn btn-primary" style="width:100%;" onclick="openZone3(true)">Practice again</button>` : ""}`;
+    return;
+  }
+  const lockedMsg = z3Gate();
+  z3.renderedLive = !lockedMsg;
+  if (lockedMsg) {
+    // Nothing about the challenge is put on the page until the shared clock is running.
+    app.innerHTML = `<div class="z3-bar"><span>Puzzle ${pr.idx + 1} of ${Z3_TOTAL}</span><span class="z3-timer" id="z3Tm">${formatTime(getRemainingSeconds())}</span></div>
+    <div class="z3-pts" id="z3PtsLive"></div>
+    <div id="z3GateMsg" class="z3-gate-msg" style="display:block;"></div>
+    <div class="z3-sealed">🔐 The clues appear the moment the clock starts — the same instant for everyone.</div>`;
+    z3ApplyGate();
     return;
   }
   const p = z3.puzzles[pr.idx];
